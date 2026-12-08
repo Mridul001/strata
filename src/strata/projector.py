@@ -93,6 +93,9 @@ class ProjectorOptions:
     service_label: str = "Service"
     service_key_prop: str = "name"
     create_missing_services: bool = False  # the knowledge graph's registry owns Service nodes
+    # services auto mode guessed from labels are never written to the shared graph unless asked: label values
+    # are attacker-writable, and a guessed name could attach infrastructure to an unrelated real service
+    include_inferred_services: bool = False
     batch_size: int = 1000
     run_id: str | None = None
 
@@ -105,6 +108,7 @@ class ProjectionReport:
     service_edges: int = 0
     skipped_edges_missing_service: int = 0
     missing_services: list[str] = field(default_factory=list)
+    inferred_services_skipped: list[str] = field(default_factory=list)
     statements: int = 0
     seconds: float = 0.0
 
@@ -148,14 +152,21 @@ def project(store: Store, sink: Sink, opts: ProjectorOptions | None = None, *, e
     # ---- services: resolve which canonical services exist in the knowledge graph
     services = {}
     infra_rows = []
+    from .linker import is_inferred_only
     for n in store.iter_nodes():
         if _is_service(n.key):
+            if is_inferred_only(n) and not o.include_inferred_services:
+                rep.inferred_services_skipped.append(n.name)
+                services[n.key] = None  # edges to it are skipped below
+                continue
             services[n.key] = n.name
             continue
+        if is_inferred_only(n) and not o.include_inferred_services:
+            continue  # e.g. a team guessed from a label
         infra_rows.append({"key": n.key, "kind": n.kind, "name": n.name, "category": category(n.kind),
                            "observed": n.observed, "owners": sorted(n.owners),
                            "props_json": json.dumps(n.props, sort_keys=True, default=str)})
-    names = sorted(set(services.values()))
+    names = sorted({v for v in services.values() if v})
     if o.create_missing_services:
         for chunk in _chunks(names, o.batch_size):
             exec_(f"UNWIND $names AS name MERGE (s:{svc_label} {{{svc_prop}: name}})", {"names": chunk})

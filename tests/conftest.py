@@ -59,3 +59,28 @@ def estate_copy(tmp_path):
     dst = tmp_path / "estate"
     shutil.copytree(ESTATE, dst)
     return dst
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch):
+    """Every test is offline: any attempt to reach a non-loopback address fails the test loudly
+    (fake servers on 127.0.0.1 are fine). Guards against a code path quietly calling a real cloud API."""
+    import socket
+
+    def local(host) -> bool:
+        return isinstance(host, str) and (host in ("localhost", "::1") or host.startswith("127."))
+
+    real_connect, real_gai = socket.socket.connect, socket.getaddrinfo
+
+    def connect(self, addr):
+        if isinstance(addr, tuple) and not local(addr[0]):
+            raise OSError(f"test tried to reach the network: {addr!r}")
+        return real_connect(self, addr)
+
+    def getaddrinfo(host, *a, **kw):
+        if not local(host if isinstance(host, str) else str(host)):
+            raise OSError(f"test tried to resolve {host!r}")
+        return real_gai(host, *a, **kw)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)

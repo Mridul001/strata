@@ -29,6 +29,26 @@ data:
       annotation_keys: []
       gcp_label_keys: ["service", "app"]
 
+  # AUTO MODE, the alternative to strata.yaml above: give only the project, and Strata finds the clusters,
+  # DNS zones and (without a catalog) the services itself. To use it:
+  #   1. in deployment.yaml, change /config/strata.yaml to /config/strata-auto.yaml (two places);
+  #   2. grant the extra GKE read role from docs/RUNBOOK.md section 4 (gcp-setup.sh prints the command).
+  strata-auto.yaml: |
+    mode: auto
+    store: /data/strata.db
+    # catalog: services.yaml    # optional: with a catalog, inferred services only fill its gaps
+
+    discovery:
+      scopes: [projects/CHANGE_ME_PROJECT_ID]   # or folders/<id> to cover every project in a folder
+      endpoint: public          # 'private' if the control plane has no public address (this pod is inside the VPC)
+      kube:
+        exclude_resources: [events, leases]
+
+    linker:
+      strict_label_keys: ["service"]
+      heuristic_label_keys: ["app.kubernetes.io/name", "app"]
+      gcp_label_keys: ["service", "app"]
+
   services.yaml: |
     # Export of your service registry. One entry per service; teams are optional.
     teams:

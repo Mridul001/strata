@@ -254,10 +254,54 @@ def main() -> int:
     server.should_exit = True
     th.join(5)
 
+    # 5b ------------------------------------------------------------------ auto mode, through the real CLI
+    section("5b. Auto mode: give the scope, Strata finds clusters, DNS and services")
+    import subprocess
+
+    def cli(*args: str) -> str:
+        p = subprocess.run([sys.executable, "-m", "strata", *args], capture_output=True, text=True, cwd=ROOT,
+                           env={**os.environ, "PYTHONPATH": str(ROOT / "src")})
+        transcript.append(p.stdout)
+        if p.returncode not in (0,):
+            print(p.stderr[-2000:])
+        return p.stdout
+
+    auto_db = OUT / "auto.db"
+    for f in OUT.glob("auto.db*"):
+        f.unlink()
+    rep_a = json.loads(cli("ingest", "-c", str(ESTATE / "strata-auto.yaml"), "--store", str(auto_db)))
+    found = rep_a["discovery"][0]["clusters"]
+    check("auto: discovered the GKE cluster and DNS project from the scope alone",
+          found == {"prod-eu": "acme-prod/europe-west1/prod-eu"} and rep_a["discovery"][0]["dns_projects"] == ["acme-prod"],
+          json.dumps(found))
+    sa, sm = Store(str(auto_db), readonly=True), Store(str(db), readonly=True)
+    same = by_owner(sa).get("k8s:prod-eu") == by_owner(sm).get("k8s:prod-eu") and \
+        by_owner(sa).get("gcp:projects/acme-prod") == by_owner(sm).get("gcp:projects/acme-prod")
+    check("auto: cluster and cloud facts identical to manual mode", same)
+    inferred = sorted(n.name for n in sa.find_nodes(kind="Service", observed_only=True))
+    check("auto: services inferred from labels, each marked inferred",
+          inferred == ["billing", "checkout", "legacy-report", "payments-ledger", "payments-svc"] and
+          all(n.props.get("inferred") for n in sa.find_nodes(kind="Service", observed_only=True)), ", ".join(inferred))
+    br_a = QueryEngine(sa).blast_radius("gke-prod-pool-a-1")
+    check("auto: blast radius works on inferred services",
+          sorted(s["service"]["name"] for s in br_a["impacted_services"]) == ["checkout", "payments-svc"])
+    sa.close()
+    sm.close()
+    suggested = cli("catalog", "suggest", "--store", str(auto_db))
+    check("auto -> manual bridge: catalog suggest exports the guesses for review",
+          suggested.startswith("# Services Strata inferred") and "legacy-report" in suggested)
+    frozen = OUT / "frozen-strata.yaml"
+    if frozen.exists():
+        frozen.unlink()
+    out = json.loads(cli("discover", "-c", str(ESTATE / "strata-auto.yaml"), "--write", str(frozen)))
+    check("auto -> manual bridge: discover --write freezes what was found into a manual config",
+          out["ok"] and "prod-eu" in frozen.read_text())
+
     # 6 ------------------------------------------------------------------- audit
     section("6. Secrets audit")
     eng.store.close()
     blobs = {"store": b"".join(p.read_bytes() for p in OUT.glob("demo.db*")), "plan": plan.read_bytes(),
+             "auto-store": b"".join(p.read_bytes() for p in OUT.glob("auto.db*")),
              "outputs": "\n".join(transcript).encode()}
     leaks = [(where, sec) for where, blob in blobs.items() for sec in PLANTED_SECRETS if sec.encode() in blob]
     check(f"none of {len(PLANTED_SECRETS)} planted secrets in store, plan or tool output", not leaks, str(leaks) if leaks else "")

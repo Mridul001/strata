@@ -76,7 +76,7 @@ CREATE INDEX IF NOT EXISTS issues_owner ON issues(owner);
 """
 
 # Owners whose output is derived from other owners; their props rank last when merging.
-DERIVED_OWNER_PREFIXES = ("derive", "link")
+DERIVED_OWNER_PREFIXES = ("derive", "link", "infer")
 
 
 @dataclass

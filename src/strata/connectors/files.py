@@ -13,6 +13,10 @@ _EXTS = {".json", ".yaml", ".yml", ".ndjson", ".jsonl", ".tfstate"}
 
 def iter_files(path: str | Path) -> Iterator[Path]:
     p = Path(path)
+    if not p.exists():
+        # a missing input must fail the source (keeping its last good facts), never read as "no objects",
+        # which would reconcile the source to empty and wipe it
+        raise FileNotFoundError(f"input not found: {p}")
     if p.is_file():
         yield p
         return

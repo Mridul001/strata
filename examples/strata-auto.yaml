@@ -1,0 +1,42 @@
+# Strata in AUTO mode: give the GCP scopes, Strata finds the rest. Read-only.
+#
+# What Strata finds by itself inside each scope:
+#   * every GKE cluster (and connects to it with the address + CA from Cloud Asset Inventory and a Google
+#     access token: no kubeconfig, no gcloud plugin);
+#   * every project with Cloud DNS zones (records are read from the DNS API);
+#   * every cloud resource and IAM policy (as in manual mode);
+#   * services, inferred from labels / Argo CD / workload names when there is no catalog
+#     (or only for what the catalog misses, when `catalog:` is set).
+#
+# Credentials: Application Default Credentials or Workload Identity with
+#   roles/cloudasset.viewer + roles/dns.reader on the scope, and a GKE read role on each cluster's project
+#   (see docs/RUNBOOK.md section 4). Nothing else.
+#
+# Manual entries (kubernetes:, gcp:, terraform:) still work here and win over discovered ones.
+mode: auto
+store: /var/lib/strata/strata.db
+# catalog: /etc/strata/services.yaml   # optional: with a catalog, inference only fills its gaps
+
+discovery:
+  scopes: [folders/123456789012]       # or projects/<id>, organizations/<n>; one entry covers all projects inside
+  clusters: true                       # find GKE clusters
+  dns: true                            # find projects with Cloud DNS zones
+  services: auto                       # auto | suggest | off (default: suggest with a catalog, auto without)
+  endpoint: public                     # public | private (run inside the VPC) | dns (DNS-based control plane)
+  exclude_clusters: ["sandbox", "/scratch-"]   # regexes on <project>/<location>/<name>
+  cluster_labels:                      # pin short, stable labels (needed when two clusters share a name)
+    acme-prod/europe-west1/prod: prod-eu
+    acme-prod/us-central1/prod: prod-us
+  kube:                                # applied to every discovered cluster
+    exclude_resources: [events, leases]
+    page_size: 500
+  team_label_keys: [team, owner]       # labels that name the owning team of an inferred service
+
+terraform:                             # never discovered (state files hold secrets): list them yourself
+  - workspace: infra-prod
+    state: /var/lib/strata/tf/infra-prod.tfstate
+
+linker:
+  strict_label_keys: ["acme.dev/service", "service"]
+  heuristic_label_keys: ["app.kubernetes.io/name", "app"]
+  annotation_keys: ["acme.dev/service"]

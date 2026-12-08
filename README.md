@@ -30,6 +30,16 @@ pairwise glue code. A GKE node's `providerID` is the CAI instance; a cloud-sql-p
 a Workload Identity binding is the KSA's identity. A linker attaches workloads and cloud resources to canonical
 services with evidence and confidence. See [docs/PRD.md](docs/PRD.md) and [docs/adr/0001-key-decisions.md](docs/adr/0001-key-decisions.md).
 
+## Two modes: you choose
+
+- **Manual** (default): you list every cluster, GCP scope and Terraform workspace, plus your service catalog. Exact control.
+- **Auto**: you give only GCP scopes (`strata ingest --scope folders/123`). Strata finds the GKE clusters and DNS zones in
+  them, connects to clusters with Google IAM (no kubeconfig), and without a catalog infers services from labels, each
+  marked `inferred: true` with its evidence. Manual entries still apply and win.
+
+`strata discover --write` turns what auto mode found into a manual config, and `strata catalog suggest` turns inferred
+services into a catalog to review. Details and limits: [docs/RUNBOOK.md](docs/RUNBOOK.md) sections 1 and 3.7.
+
 ## Quick start (synthetic estate, no cloud access)
 
 ```powershell
@@ -38,10 +48,12 @@ python -m venv .venv; .venv\Scripts\pip install -e ".[dev]"
 .venv\Scripts\strata query service_footprint checkout --store demo.db
 .venv\Scripts\strata query blast_radius gke-prod-pool-a-1 --store demo.db
 .venv\Scripts\strata query who_owns checkout.acme.dev --store demo.db
+.venv\Scripts\strata ingest -c tests\fixtures\estate\strata-auto.yaml --store auto.db   # auto mode
+.venv\Scripts\strata catalog suggest --store auto.db                 # the services it inferred
 .venv\Scripts\strata ui --store demo.db                         # graph explorer: http://127.0.0.1:8080
 .venv\Scripts\strata serve --store demo.db                      # MCP over stdio
 .venv\Scripts\python -m pytest -q                               # full suite, no network
-.venv\Scripts\python scripts\local_demo.py                      # end-to-end run, 23 checks
+.venv\Scripts\python scripts\local_demo.py                      # end-to-end run, both modes, 29 checks
 ```
 
 How it works, with diagrams and a component map: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

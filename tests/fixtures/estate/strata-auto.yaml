@@ -1,0 +1,18 @@
+# Auto mode on the synthetic estate. Snapshot files stand in for the live APIs: discovery reads the
+# GKE cluster and DNS zone assets from gcp/assets.yaml, and the cluster found there is read from its file.
+# No catalog, so services are inferred from labels. Terraform is listed manually: both modes mix.
+mode: auto
+store: strata.db
+
+discovery:
+  scopes: [projects/acme-prod]
+  snapshot:
+    gcp:
+      projects/acme-prod: {assets: gcp/assets.yaml, dns: gcp/dns.yaml}
+    clusters:
+      prod-eu: k8s/prod-eu.yaml
+
+terraform:
+  - workspace: infra-prod
+    state: terraform/infra-prod.tfstate
+    repo: https://github.com/acme/infra

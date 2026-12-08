@@ -28,7 +28,14 @@ Service names and ClusterIPs.
 | MCP: in-process tools; streamable HTTP with bearer auth (401), DNS-rebinding protection (403 Origin / 421 Host), no CORS; stdio subprocess | verified (`test_mcp.py`) |
 | CLI: ingest → query → health → project (dry-run JSONL); `ingest --every` loop survives a failed run and stops on signal | verified (`test_cli.py`) |
 | Graph explorer (`strata ui`): whole graph with hub edges hidden, category overview above 1500 nodes, owner filter, node/edge details, neighbours, question → subgraph with the explaining path; loopback only, Host 421 / Origin 403 / non-GET 405, strict CSP, no `innerHTML`/`eval`/inline script in the static files, no planted secret in any response | verified (`test_ui.py`); clicked through by hand in a browser on the fixture estate |
-| End-to-end local run (`scripts/local_demo.py`): ingest, idempotent re-run, re-sync of a changed cluster leaves every other owner byte-identical, 13 queries, dry-run projection, MCP over in-process/stdio/HTTP, secrets audit | 23/23 checks pass, ~2.5 s |
+| End-to-end local run (`scripts/local_demo.py`): ingest, idempotent re-run, re-sync of a changed cluster leaves every other owner byte-identical, 13 queries, dry-run projection, MCP over in-process/stdio/HTTP, auto mode through the real CLI (discover, ingest, catalog suggest, discover --write), secrets audit | 29/29 checks pass |
+| **Auto mode, parity**: on the fixture estate, auto mode produces byte-identical cluster, cloud, Terraform and derived facts to manual mode | verified (`test_auto_mode.py`) |
+| Auto mode, discovery: project from the asset name (not the parent number), zonal and regional names, RUNNING/RECONCILING/DEGRADED read, PROVISIONING/STOPPING skipped, public/private/DNS endpoints, include/exclude filters, manual entries win, same-name clusters qualified with a high-severity finding, pinned labels | verified |
+| Auto mode, retirement: a vanished cluster is removed only after a successful listing; failed listing, `--only` runs, stopped clusters and failed sources keep their facts; removing a scope or a manual source removes its facts; switching manual ↔ auto leaves no stale owners | verified |
+| Service inference: label/annotation/Argo CD/workload-name signals; bare Jobs/Pods and platform namespaces skipped; hostile or secret-looking names refused; a catalog service is never changed; suggest mode fills only catalog gaps; inferred services never projected unless asked; `catalog suggest` round-trips into manual mode with identical links | verified |
+| Config validation: unknown keys (with "did you mean"), leftover `CHANGE_ME`, bad scopes, labels with `/` or `@`, every shipped config and the staging ConfigMap (once filled in) | verified |
+| A missing input file fails its source instead of wiping it (fixed in this release; it used to read as "no objects") | verified |
+| Tests are offline by construction: a guard fails any test that tries to reach a non-loopback address | enforced (`conftest.py`) |
 
 ## Verified only against local fakes
 
@@ -37,6 +44,7 @@ Service names and ClusterIPs.
 | `LiveKubeSource` | HTTP fake apiserver + real `kubernetes` client and kubeconfig | discovery, pagination (`limit`/`continue`), bearer header, CRD listing, Secrets requested as `PartialObjectMetadataList`, 403 → `forbidden` coverage. Does **not** prove behaviour against a real GKE control plane (exec auth plugin, aggregated APIs, very large lists). |
 | `LiveGcpSource` (CAI) | HTTP fake CAI REST endpoint + real `google-cloud-asset` client | REST paging, RESOURCE/IAM_POLICY merge, IAM denial degrades coverage. Found and handled: the REST transport sends enums as ints (`$alt=json;enum-encoding=int`). Does **not** prove the exact JSON shape of every real asset type. |
 | Cloud DNS | fake session | `managedZones` / `rrsets` paging only. |
+| Auto mode, live | fake CAI + fake kube-apiserver over **real TLS with its own CA** | discovery request (two asset types), CA trust (a wrong CA is refused before any request, so the token is never sent), Google token as bearer, token refresh mid-run, CA temp file removed, no token in errors or the store, unreachable cluster and denied discovery isolated. Does **not** prove a real GKE control plane accepts the token. |
 
 ## Not run against real systems (do this in v0.2 before relying on it)
 

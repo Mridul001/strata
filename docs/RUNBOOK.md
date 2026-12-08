@@ -40,6 +40,25 @@ There are three ways to get answers:
 **"The repo"** means the folder you get from `git clone https://github.com/Mridul001/strata.git`. "From the repo"
 means: open a terminal inside that `strata` folder.
 
+### Two modes: the owner chooses
+
+| | Manual mode (default) | Auto mode (`mode: auto`) |
+|---|---|---|
+| You give | Every cluster, GCP scope and Terraform workspace, plus a service catalog | Only GCP scopes (a project, folder or organization) |
+| Strata finds by itself | Everything inside the sources you listed | Also the GKE clusters and DNS zones inside the scopes, and (without a catalog) the services, from labels |
+| Connects to clusters with | Your kubeconfig context, or in-cluster | The cluster's address and CA from Cloud Asset Inventory plus a Google token: no kubeconfig, no plugin |
+| Services | Exactly your catalog | Inferred and marked `inferred: true`, with evidence and confidence; with a catalog, only its gaps are inferred |
+| Best for | Production, where you want exact control | Getting started fast, and finding what nobody listed |
+
+Both modes can be mixed: entries you list by hand also apply in auto mode, and win over discovered ones. Two commands
+move between them:
+- `strata discover --write strata.yaml` freezes what auto mode found into a manual config you then own.
+- `strata catalog suggest -o services.yaml` exports the inferred services as a catalog to review, merge and adopt.
+
+**Rule for both modes: one store, one config.** On every full run the store is made to match the config. A source
+you remove from the config, or a cluster that auto mode no longer finds, is removed from the graph. Nothing is removed
+during a partial run (`--only`), when a listing fails, or when a source fails (its last good facts are kept).
+
 ### Words used in this file
 
 | Word | Meaning |
@@ -77,9 +96,13 @@ The first command should report that all tests passed. The second should end wit
 ## 3. The configuration file (`strata.yaml`)
 
 Strata reads one YAML file that lists which sources to read. You write it once per environment.
-- `examples/strata.yaml` is a full example.
-- `deploy/staging/config.yaml` holds the staging version, inside a ConfigMap.
+- `examples/strata.yaml` is a full manual-mode example; `examples/strata-auto.yaml` is a full auto-mode example.
+- `deploy/staging/config.yaml` holds both staging versions, inside a ConfigMap.
 - Paths in the file are relative to the file itself.
+- In auto mode you can skip the file entirely: `strata ingest --scope projects/<id>` (section 3.7).
+
+The file is checked before anything runs. A misspelt key (`kubernetis:`), a leftover `CHANGE_ME` placeholder or a
+badly formed scope stops the run with a list of every problem, instead of being silently ignored.
 
 ### 3.1 Top level
 
@@ -91,6 +114,8 @@ Strata reads one YAML file that lists which sources to read. You write it once p
 | `gcp` | no | A list, with one entry per project, folder or organization (section 3.3). |
 | `terraform` | no | A list, with one entry per Terraform workspace (section 3.4). |
 | `linker` | no | Which labels and annotations name a service (section 3.6). |
+| `mode` | no | `manual` (default) or `auto`. |
+| `discovery` | auto mode only | What auto mode looks for, and where (section 3.7). |
 
 ### 3.2 One `kubernetes` entry per cluster
 
@@ -228,6 +253,58 @@ kubectl get deploy -A -o jsonpath='{range .items[*]}{.metadata.labels}{"\n"}{end
 
 ---
 
+### 3.7 Auto mode: `discovery`
+
+The smallest possible setup is no file at all:
+
+```powershell
+strata ingest --scope projects/my-staging-project --store staging.db
+```
+
+Or, with a file, so you can tune it:
+
+```yaml
+mode: auto
+discovery:
+  scopes: [folders/123456789012]      # required: projects/<id or number>, folders/<n>, organizations/<n>
+```
+
+Every other `discovery` key is optional:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `clusters` | `true` | Find the GKE clusters in the scopes and read each one. |
+| `dns` | `true` | Find the projects that have Cloud DNS zones, and read their records. |
+| `services` | `auto` without a catalog, `suggest` with one | `auto`: infer services from labels. `suggest`: infer only workloads the catalog does not explain. `off`: never infer. A catalog service is never changed by inference, whatever this says. |
+| `endpoint` | `public` | Which control-plane address to use: `public`, `private` (Strata must run inside the VPC) or `dns` (the DNS-based endpoint). A cluster without that kind of address is skipped and reported as `cluster-unreachable`. |
+| `include_clusters` / `exclude_clusters` | none | Regular expressions matched against `<project>/<location>/<name>`, e.g. `exclude_clusters: ["sandbox"]`. |
+| `cluster_labels` | none | Pin short labels: `{"my-proj/europe-west1/prod": prod-eu}`. Needed when two clusters share a name (see below). |
+| `kube` | none | Applied to every discovered cluster: `exclude_resources`, `page_size`, `include_groups`, `reference_domains`, `annotation_allowlist`, `argocd_namespace`, `exclude_kinds` (as in section 3.2). |
+| `team_label_keys` | `[team, owner]` | Labels whose value names the team of an inferred service. |
+| `platform_namespaces` | a built-in list | Namespaces whose workloads are platform tooling, not services: `kube-*`, `gke-*`, `argocd`, `cert-manager`, `ingress-nginx`, `istio-*`, `monitoring` and similar. Give your own list to replace it, or `[]` to consider every namespace. |
+| `api_endpoint` | Google's | Only for testing against a fake Cloud Asset Inventory. |
+| `snapshot` | none | Offline mode: read discovery and clusters from files instead of APIs (used by the tests and the demo). |
+
+**How a discovered cluster is named.** Its label is the cluster's own name (`prod-eu`), so auto and manual mode use the
+same names and switching keeps the facts. If two discovered clusters share a name, or a discovered cluster has the name
+of a different cluster you listed by hand, Strata uses `<project>.<location>.<name>` for it and raises a high-severity
+`cluster-label-collision` finding. Pin labels in `cluster_labels` to fix this for good: otherwise the order of
+`scopes` decides which cluster gets the short name.
+
+**What inference does, and its limits.**
+- Evidence, strongest first: the annotation keys and strict labels from `linker`, then `app.kubernetes.io/name`, `app`,
+  `k8s-app`, the Argo CD Application, and last the workload's own name (confidence 0.4).
+- Bare Jobs and Pods never become services (migrations and Helm hooks would flood the graph), nor do workloads in
+  `platform_namespaces`.
+- Names come from labels, which anyone who can deploy can set. Names are cleaned, and anything that looks like a
+  secret is refused. Inferred services are marked `inferred: true`. `strata project` never writes them into Memgraph
+  unless you pass `--include-inferred-services`.
+- **Strata cannot know that two names are one service.** On the test data `payments-svc` and `payments-ledger` come out
+  as two services, where the catalog says they are one. The same name in two clusters (staging and prod) becomes one
+  service. Review `strata catalog suggest`, merge, and adopt it as a catalog for exact answers.
+
+**Terraform is never discovered.** State files hold secrets, so you list them by hand (section 3.4) in either mode.
+
 ## 4. Access to request (all read-only)
 
 Every source is optional. If a permission is missing, Strata records that part as missing and continues. You can
@@ -237,6 +314,7 @@ start small and add access later. `strata health` shows what is missing.
 |---|---|---|---|---|
 | GKE, from a laptop | `roles/container.viewer` | the project | Get cluster credentials and read Kubernetes objects. Secret contents are not included. | yes, but nothing from Kubernetes |
 | GKE, as a pod (staging/prod) | Kubernetes ClusterRole `strata-reader` (`deploy/staging/rbac.yaml`) | the cluster | `get`/`list` on an explicit list of resource types, **without Secrets** | yes |
+| GKE, auto mode | `roles/container.viewer` for Strata's service account | each project whose clusters it should read (or the folder) | Find clusters and read their Kubernetes objects through Google IAM, without a kubeconfig. Google's role reference lists no `container.secrets.*` permission in this role, so Secrets stay unreadable. | yes, but discovered clusters fail with 403 |
 | Cloud Asset Inventory | `roles/cloudasset.viewer` | project, or folder/org for many projects | List every cloud resource and its IAM policy | yes, but nothing from GCP |
 | Cloud DNS | `roles/dns.reader` | each project with DNS zones | Read DNS records (hostname → IP) | yes, but no hostname joins |
 | Terraform state | `roles/storage.objectViewer` | the state bucket only | Copy the state file | yes (recommended to skip at first) |
@@ -268,6 +346,11 @@ gcloud container clusters get-credentials <cluster> --location <location> --proj
 .venv\Scripts\strata ingest -c my-staging.yaml --store staging.db
 .venv\Scripts\strata health --store staging.db         # shows anything forbidden or failing
 .venv\Scripts\strata ui --store staging.db
+
+# 3. The same project in AUTO mode: no config file, no get-credentials
+.venv\Scripts\strata discover --scope projects/<project>                       # dry run: what would be read
+.venv\Scripts\strata ingest --scope projects/<project> --store staging.db
+.venv\Scripts\strata catalog suggest --store staging.db -o services.yaml      # review the inferred services
 ```
 
 To keep it fresh, re-read every source every 15 minutes:
@@ -321,6 +404,11 @@ Replace every `CHANGE_ME` in these files:
 
 Remove the Argo CD or Gateway API rules in `rbac.yaml` if the cluster doesn't run them.
 
+**Auto mode in staging.** `config.yaml` also holds `strata-auto.yaml`, which needs only the project id.
+1. In `deployment.yaml`, change `/config/strata.yaml` to `/config/strata-auto.yaml` (two places).
+2. Run `gcp-setup.sh` with `AUTO_MODE=true`. It also grants `roles/container.viewer`, because in auto mode Strata
+   reaches the cluster through Google IAM rather than the in-cluster ClusterRole.
+
 ### 6.3 Create the token and deploy
 
 ```bash
@@ -366,9 +454,11 @@ Use the same manifests, applied by the platform team in the production project a
 
 1. **Dedicated identity.** A separate Google service account in prod with the same read-only roles. For many projects,
    grant `cloudasset.viewer` once on the folder or organization and use `scope: folders/<id>`.
-2. **Many clusters.** Either deploy one Strata per cluster, or one central Strata whose image includes
-   `gke-gcloud-auth-plugin` and a kubeconfig with every cluster. Both can share one store only if they run in one pod.
-   One central instance is simpler. The current image does not include the plugin yet.
+2. **Many clusters.** Use one central Strata in auto mode with a folder scope and `roles/container.viewer` on that
+   folder. It finds and reads every cluster through Google IAM, so no kubeconfig or `gke-gcloud-auth-plugin` is needed.
+   Use `endpoint: private` if the control planes have no public address and Strata runs inside the VPC. Pin
+   `cluster_labels` for clusters that share a name. If you prefer exact control, run `strata discover --write` once and
+   switch to manual mode.
 3. **Token** from your secret manager (for example Secret Manager with the CSI driver), rotated regularly.
 4. **NetworkPolicy** limited to the agent gateway's namespace.
 5. **Terraform and Memgraph** only after a security review.
@@ -395,6 +485,15 @@ Use the same manifests, applied by the platform team in the production project a
 | UI returns 421 | Opened through a different host or port | Use `http://127.0.0.1:<port>`, or start the UI with `--allowed-host localhost:<port>`. |
 | Pod `Pending` with a multi-attach error | Two pods on the ReadWriteOnce disk | The Deployment uses `Recreate`; check nobody scaled it above 1. |
 | Nothing linked to services | Catalog names don't match labels or images | Check `findings` for `unknown-service` and add aliases, images or label keys. |
+| Run stops with `invalid configuration` | A misspelt key, a leftover `CHANGE_ME`, a bad scope | The message lists every problem and suggests the key you probably meant. |
+| Auto: `discover:<scope>` has an error | Missing `cloudasset.viewer` on the scope, or the API is disabled | Nothing is retired while discovery fails; grant the role and rerun. |
+| Auto: a cluster fails with 403 | Missing `roles/container.viewer` on that cluster's project | Grant it, or exclude the cluster with `exclude_clusters`. |
+| Auto: a cluster fails with an SSL or connection error | Private control plane and `endpoint: public`, or no route | Run inside the VPC with `endpoint: private`, or use `endpoint: dns`. |
+| Auto: `cluster-unreachable` finding | The cluster has no address of the chosen `endpoint` kind | Change `endpoint`, or list that cluster by hand. |
+| Auto: `cluster-label-collision` finding | Two clusters share a name | Pin labels in `discovery.cluster_labels`. |
+| Auto: tooling shows up as services | Its namespace isn't in `platform_namespaces` | Add the namespace to `platform_namespaces`. |
+| Auto: one service appears as several | Inference can't know that `payments-svc` and `payments-ledger` are one service | `strata catalog suggest -o services.yaml`, merge them via `aliases`, set `catalog: services.yaml`. |
+| A source vanished from the graph | It was removed from the config (one store, one config) | Put it back in the config; the next run restores it. |
 
 ---
 
@@ -529,6 +628,11 @@ The store sits behind one class (`store.py`), so it can be replaced.
   won't know. Traces or service-mesh telemetry would close this.
 - **No history.** The graph is the current state. There are no "what changed yesterday" edges or deploy events.
 - **No declared-vs-actual view yet.** Terraform shows what is managed, but drift is not compared.
+- **Inferred services are guesses.** They are as good as your labels. Strata cannot tell that two names are one
+  service, nor that one name in staging and prod means two deployments of the same service. The catalog stays the
+  only exact answer; `strata catalog suggest` is how you get to one quickly.
+- **Auto mode's cluster connection is tested only against a fake control plane**, with real TLS and its own CA. Google
+  documents this kind of token for GKE, but Strata has not yet been run against a real GKE cluster.
 - **Measure, don't guess.** After the first real ingest, compare the asset types seen with the types that have
   handlers.
 

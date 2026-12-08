@@ -19,6 +19,11 @@ gcloud services enable cloudasset.googleapis.com dns.googleapis.com artifactregi
 gcloud iam service-accounts create strata-reader --display-name "Strata (read-only)" || true
 gcloud projects add-iam-policy-binding "$PROJECT_ID" --member "serviceAccount:${GSA}" --role roles/cloudasset.viewer --condition=None
 gcloud projects add-iam-policy-binding "$PROJECT_ID" --member "serviceAccount:${GSA}" --role roles/dns.reader --condition=None
+# Auto mode only (AUTO_MODE=true bash gcp-setup.sh): read clusters through Google IAM instead of the in-cluster
+# ClusterRole. roles/container.viewer reads Kubernetes objects but has no container.secrets.* permission.
+if [ "${AUTO_MODE:-false}" = "true" ]; then
+  gcloud projects add-iam-policy-binding "$PROJECT_ID" --member "serviceAccount:${GSA}" --role roles/container.viewer --condition=None
+fi
 
 # 3. Let the Kubernetes ServiceAccount strata/strata act as that Google account (Workload Identity).
 #    The cluster must have Workload Identity enabled:
