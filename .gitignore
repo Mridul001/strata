@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Local runs and stores (may hold real infrastructure metadata)
+.demo/
+*.db
+*.db-wal
+*.db-shm
+plan.jsonl
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Never commit credentials
+.env
+*.pem
+*-key.json
+credentials.json
+kubeconfig*

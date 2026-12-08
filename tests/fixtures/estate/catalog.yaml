@@ -1,0 +1,21 @@
+# Canonical service catalog (mirror of the knowledge graph's service registry) for the test estate.
+teams:
+  - name: commerce
+    slack: "#team-commerce"
+  - name: payments-team
+    slack: "#team-payments"
+
+services:
+  - name: checkout
+    aliases: [checkout-api]
+    team: commerce
+    tier: 1
+    description: Checkout API
+    repos: [https://github.com/acme/checkout.git]
+    images: [europe-docker.pkg.dev/acme-prod/apps/checkout-api]
+  - name: payments
+    aliases: [payments-svc, payments-ledger]
+    team: payments-team
+    tier: 1
+    repos: [git@github.com:acme/payments.git]
+    images: [europe-docker.pkg.dev/acme-prod/apps/payments, europe-docker.pkg.dev/acme-prod/apps/ledger]

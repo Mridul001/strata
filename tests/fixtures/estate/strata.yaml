@@ -1,0 +1,19 @@
+# Strata configuration for the synthetic test estate (fixtures instead of live APIs).
+store: strata.db
+catalog: catalog.yaml
+
+kubernetes:
+  - cluster: prod-eu
+    fixture: k8s/prod-eu.yaml
+    server: https://34.76.10.10
+    gke: {project: acme-prod, location: europe-west1, name: prod-eu}
+    # workload_pool defaults to <project>.svc.id.goog
+
+gcp:
+  - scope: projects/acme-prod
+    fixture: {assets: gcp/assets.yaml, dns: gcp/dns.yaml}
+
+terraform:
+  - workspace: infra-prod
+    state: terraform/infra-prod.tfstate
+    repo: https://github.com/acme/infra

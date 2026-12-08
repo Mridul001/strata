@@ -1,0 +1,67 @@
+# Strata v0.1: delivery status
+
+What exists, what is verified, and against what. "Verified" here means an automated test in
+`tests/` passes (114 tests, ~6 s, zero network).
+
+## Verified against the synthetic estate (fixtures)
+
+The estate (`tests/fixtures/estate/`) is one GKE cluster (`prod-eu`), one GCP project
+(`acme-prod`), one Terraform workspace and a two-service catalog, with deliberate gaps (an
+unlinked CronJob, an unknown-service label, a public bucket, an over-privileged node SA) and
+12 planted secrets. One test clones it into a second cluster (`prod-us`) with identical namespaces,
+Service names and ClusterIPs.
+
+| Area | Status |
+|---|---|
+| NS1 service footprint (+ `explain_membership`) | verified (`test_queries.py`) |
+| NS2 blast radius of a GKE node VM → both services, both teams, explainable path | verified |
+| NS3 blast radius of Cloud SQL (by connection name) and of a Pub/Sub topic | verified |
+| NS4 who owns a pod IP, hostname, GCLB IP, Redis IP; shared node VM flagged as shared | verified |
+| NS5 effective access: WI → impersonated GSA → IAM roles; direct `principal://` binding; RBAC; node-SA fallback; broken WI flagged | verified |
+| NS6 Terraform resource `MANAGES` the CAI resource (same key) | verified |
+| NS7 unlinked workloads / cloud resources, unknown-service issues | verified |
+| NS8 ingest-order independence (all 120 permutations of the 5 source batches), owner isolation, idempotent re-run, failing source isolated with last-good facts kept | verified (`test_store.py`) |
+| No planted secret in the store file, the Memgraph projection or tool output | verified (`test_security.py`) |
+| **Many clusters, one graph**: two clusters with identical Service names/ClusterIPs stay distinct (in-cluster DNS names and ClusterIPs are cluster-scoped keys); blast radius never crosses clusters; both attach to one canonical service; dropping one cluster leaves the other untouched. A mutation check confirmed the test fails without scoping. | verified (`test_queries.py`) |
+| Cypher guard: 7 read queries accepted, 23 write/admin/procedure/injection forms rejected (incl. backtick-quoted function names) | verified |
+| Projector: no unscoped deletes, run-scoped cleanup, Service nodes matched not created, identifier injection rejected | verified at statement level |
+| MCP: in-process tools; streamable HTTP with bearer auth (401), DNS-rebinding protection (403 Origin / 421 Host), no CORS; stdio subprocess | verified (`test_mcp.py`) |
+| CLI: ingest → query → health → project (dry-run JSONL) | verified (`test_cli.py`) |
+| End-to-end local run (`scripts/local_demo.py`): ingest, idempotent re-run, re-sync of a changed cluster leaves every other owner byte-identical, 13 queries, dry-run projection, MCP over in-process/stdio/HTTP, secrets audit | 23/23 checks pass, ~2.5 s |
+
+## Verified only against local fakes
+
+| Code path | Fake | What it proves / does not prove |
+|---|---|---|
+| `LiveKubeSource` | HTTP fake apiserver + real `kubernetes` client and kubeconfig | discovery, pagination (`limit`/`continue`), bearer header, CRD listing, Secrets requested as `PartialObjectMetadataList`, 403 → `forbidden` coverage. Does **not** prove behaviour against a real GKE control plane (exec auth plugin, aggregated APIs, very large lists). |
+| `LiveGcpSource` (CAI) | HTTP fake CAI REST endpoint + real `google-cloud-asset` client | REST paging, RESOURCE/IAM_POLICY merge, IAM denial degrades coverage. Found and handled: the REST transport sends enums as ints (`$alt=json;enum-encoding=int`). Does **not** prove the exact JSON shape of every real asset type. |
+| Cloud DNS | fake session | `managedZones` / `rrsets` paging only. |
+
+## Not run against real systems (do this in v0.2 before relying on it)
+
+1. **A real GKE cluster.** Run `strata ingest` with a `live:` kubernetes block using a read-only
+   ClusterRole (`get`/`list` on everything; Secrets are requested metadata-only).
+2. **Real Cloud Asset Inventory.** Assumptions to confirm against real exports:
+   - Cloud SQL CAI names use `//cloudsql.googleapis.com/...` while the asset type is
+     `sqladmin.googleapis.com/Instance`; both are canonicalised to `sqladmin` in keys.
+   - GKE cluster names may appear as `.../zones/<z>/clusters/` or `.../locations/<l>/clusters/`; both are canonicalised to `locations`.
+   - ManagedZone CAI names use the project **id**, matching the DNS API (records are keyed by project id).
+   - CAI does not export DNS record sets (the live source reads them from the DNS API).
+   - `gce-internal` Ingress components are regional (`regions/<r>/...`).
+3. **A real Memgraph.** The projector's Cypher is generated and tested as text; it has not been
+   executed against Memgraph (no Docker on the build machine). Check: index DDL, `MERGE` on
+   relationship property `{owner: ...}`, and cleanup performance on a large graph.
+4. **Scale.** The PRD targets (5 × 20k K8s objects, 100k assets, query p95 < 300 ms) are not load-tested.
+
+## Known limitations (v0.1)
+
+- Terraform state is read from a local file; reading `gs://` backends directly is not implemented
+  (copy the state with `gsutil cp` using a read-only identity, or add a GCS loader).
+- Full re-sync each run (no K8s watches / CAI feeds yet; v0.3).
+- `graph_query` has no executor wired into the CLI; embedders pass one to `build_server`.
+- The linker's annotation keys are added to the K8s annotation allowlist by the pipeline; if you use
+  the mapper directly, add them yourself or annotation-based links will not fire.
+- Pod IPs are treated as VPC-global (true for VPC-native GKE, where pod ranges don't overlap). Clusters with
+  overlapping pod CIDRs (routes-based or non-GKE) would need pod IPs scoped like ClusterIPs.
+- Two-label URL hosts (`foo.bar`) are kept as DNS names: they cannot be told apart from real domains
+  without a TLD list. Single-label hosts resolve to the object's own namespace.

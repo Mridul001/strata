@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://strata.local/fact-envelope.schema.json",
+  "title": "Strata fact envelope",
+  "description": "The complete current truth for one owner (source + scope). The store reconciles it: rows this owner reported before but not now are removed; rows of other owners are never touched. Any connector, in any language, can emit this.",
+  "type": "object",
+  "required": ["owner", "nodes", "edges"],
+  "additionalProperties": false,
+  "properties": {
+    "owner": {
+      "type": "string",
+      "description": "Source and scope, e.g. k8s:prod-eu, gcp:projects/acme-prod, tf:infra-prod, catalog. 'derive' and 'link' are reserved.",
+      "pattern": "^[a-z0-9][a-z0-9._-]*(:[^\\s]+)?$"
+    },
+    "nodes": {
+      "type": "array",
+      "description": "Entities this owner observed.",
+      "items": {
+        "type": "object",
+        "required": ["key", "kind", "name"],
+        "additionalProperties": false,
+        "properties": {
+          "key": {"type": "string", "description": "Natural URN, e.g. k8s:<cluster>/<group>/<Kind>/<ns|_>/<name>, gcp:<CAI name without //>, gcp:iam/sa/<email>, dns:<fqdn>, ip:<addr>, service:<name>, tf:<ws>/<address>."},
+          "kind": {"type": "string", "description": "e.g. k8s.Deployment, k8s.Certificate@cert-manager.io, gcp.sqladmin.Instance, Service."},
+          "name": {"type": "string"},
+          "props": {"type": "object", "description": "Allowlisted, scrubbed properties. Never secret values."}
+        }
+      }
+    },
+    "refs": {
+      "type": "array",
+      "description": "Keys this owner references but did not observe; stored as stubs until some owner observes them.",
+      "items": {"type": "string"}
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["src", "rel", "dst"],
+        "additionalProperties": false,
+        "properties": {
+          "src": {"type": "string"},
+          "rel": {"type": "string", "pattern": "^[A-Z][A-Z_]*$", "description": "Must be in the relationship catalogue (strata.schema.RELS); unknown types are dropped and reported."},
+          "dst": {"type": "string"},
+          "props": {"type": "object", "description": "e.g. {confidence, evidence} on RUNS_AS, {via} on CONNECTS_TO, {roles} on HAS_ROLE."}
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "subject", "message"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {"type": "string"},
+          "subject": {"type": "string"},
+          "message": {"type": "string"},
+          "severity": {"enum": ["info", "warning", "high"]}
+        }
+      }
+    }
+  }
+}

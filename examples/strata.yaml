@@ -1,0 +1,37 @@
+# Strata configuration for a real GCP estate (live APIs, read-only).
+# Paths are relative to this file. Credentials come from the environment:
+#   * Kubernetes: kubeconfig context (GKE: `gcloud container clusters get-credentials ...`) or in-cluster SA
+#   * GCP: Application Default Credentials (roles/cloudasset.viewer + roles/dns.reader only)
+store: /var/lib/strata/strata.db
+catalog: /etc/strata/services.yaml   # export of the knowledge graph's canonical service registry
+
+kubernetes:
+  - cluster: prod-eu
+    gke: {project: acme-prod, location: europe-west1, name: prod-eu}
+    live:
+      context: gke_acme-prod_europe-west1_prod-eu
+      page_size: 500
+      exclude_resources: [events, leases]
+    # extra annotations to store (values are scrubbed); linker annotation keys are added automatically
+    annotation_allowlist: ["app.acme.dev/*"]
+    reference_domains: [".acme.internal"]
+  - cluster: prod-us
+    gke: {project: acme-prod, location: us-central1, name: prod-us}
+    live: {context: gke_acme-prod_us-central1_prod-us}
+
+gcp:
+  - scope: projects/acme-prod          # or organizations/<id> / folders/<id> with an org-level grant
+    live:
+      dns_projects: [acme-prod]
+      asset_types: []                  # empty = all types
+
+terraform:
+  - workspace: infra-prod
+    state: /var/lib/strata/tf/infra-prod.tfstate   # copied from the GCS backend by a read-only job
+    repo: https://github.com/acme/infra
+
+linker:
+  strict_label_keys: ["acme.dev/service", "service"]
+  heuristic_label_keys: ["app.kubernetes.io/name", "app"]
+  annotation_keys: ["acme.dev/service"]
+  gcp_label_keys: ["service"]

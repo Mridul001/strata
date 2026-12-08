@@ -1,0 +1,278 @@
+# Cloud Asset Inventory export (RESOURCE + IAM_POLICY merged per asset, camelCase as returned by the API)
+# for project acme-prod (number 123456789012). Synthetic test estate.
+assets:
+  - name: //cloudresourcemanager.googleapis.com/projects/123456789012
+    assetType: cloudresourcemanager.googleapis.com/Project
+    resource:
+      data: {projectId: acme-prod, projectNumber: "123456789012", lifecycleState: ACTIVE, name: acme-prod}
+    iamPolicy:
+      bindings:
+        - role: roles/cloudsql.client
+          members: ["serviceAccount:checkout@acme-prod.iam.gserviceaccount.com"]
+        - role: roles/viewer
+          members: ["user:alice@acme.dev"]
+        - role: roles/editor
+          members: ["serviceAccount:gke-nodes@acme-prod.iam.gserviceaccount.com"]
+
+  - name: //container.googleapis.com/projects/acme-prod/locations/europe-west1/clusters/prod-eu
+    assetType: container.googleapis.com/Cluster
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      location: europe-west1
+      data:
+        name: prod-eu
+        location: europe-west1
+        endpoint: 34.76.10.10
+        selfLink: https://container.googleapis.com/v1/projects/acme-prod/locations/europe-west1/clusters/prod-eu
+        network: acme-vpc
+        subnetwork: gke-subnet
+        currentMasterVersion: 1.30.5-gke.1014000
+        workloadIdentityConfig: {workloadPool: acme-prod.svc.id.goog}
+        privateClusterConfig: {enablePrivateNodes: true}
+        masterAuth: {clusterCaCertificate: "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tRkFLRQ=="}
+        nodePools:
+          - name: pool-a
+            config: {serviceAccount: gke-nodes@acme-prod.iam.gserviceaccount.com, machineType: e2-standard-4}
+
+  - name: //compute.googleapis.com/projects/acme-prod/zones/europe-west1-b/instances/gke-prod-pool-a-1
+    assetType: compute.googleapis.com/Instance
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      location: europe-west1-b
+      data:
+        name: gke-prod-pool-a-1
+        id: "7001"
+        zone: https://www.googleapis.com/compute/v1/projects/acme-prod/zones/europe-west1-b
+        machineType: https://www.googleapis.com/compute/v1/projects/acme-prod/zones/europe-west1-b/machineTypes/e2-standard-4
+        status: RUNNING
+        labels: {goog-k8s-cluster-name: prod-eu, goog-k8s-node-pool-name: pool-a}
+        networkInterfaces:
+          - network: https://www.googleapis.com/compute/v1/projects/acme-prod/global/networks/acme-vpc
+            subnetwork: https://www.googleapis.com/compute/v1/projects/acme-prod/regions/europe-west1/subnetworks/gke-subnet
+            networkIP: 10.10.0.11
+        serviceAccounts:
+          - email: gke-nodes@acme-prod.iam.gserviceaccount.com
+            scopes: ["https://www.googleapis.com/auth/cloud-platform"]
+        disks:
+          - {boot: true, source: "https://www.googleapis.com/compute/v1/projects/acme-prod/zones/europe-west1-b/disks/gke-prod-pool-a-1"}
+        metadata:
+          items: [{key: startup-script, value: "export API_TOKEN=ya29.FAKEaccessTokenThatMustNotLeak123456"}]
+
+  - name: //compute.googleapis.com/projects/acme-prod/zones/europe-west1-c/instances/gke-prod-pool-a-2
+    assetType: compute.googleapis.com/Instance
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      location: europe-west1-c
+      data:
+        name: gke-prod-pool-a-2
+        zone: https://www.googleapis.com/compute/v1/projects/acme-prod/zones/europe-west1-c
+        status: RUNNING
+        labels: {goog-k8s-cluster-name: prod-eu}
+        networkInterfaces:
+          - network: https://www.googleapis.com/compute/v1/projects/acme-prod/global/networks/acme-vpc
+            networkIP: 10.10.0.12
+        serviceAccounts: [{email: gke-nodes@acme-prod.iam.gserviceaccount.com}]
+
+  - name: //compute.googleapis.com/projects/acme-prod/zones/europe-west1-b/instances/legacy-billing-vm
+    assetType: compute.googleapis.com/Instance
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data:
+        name: legacy-billing-vm
+        zone: https://www.googleapis.com/compute/v1/projects/acme-prod/zones/europe-west1-b
+        status: RUNNING
+        labels: {service: billing}
+        networkInterfaces:
+          - network: https://www.googleapis.com/compute/v1/projects/acme-prod/global/networks/acme-vpc
+            networkIP: 10.10.0.50
+            accessConfigs: [{natIP: 35.195.1.2}]
+        serviceAccounts: [{email: 123456789012-compute@developer.gserviceaccount.com}]
+
+  - name: //compute.googleapis.com/projects/acme-prod/zones/europe-west1-c/disks/pvc-1234
+    assetType: compute.googleapis.com/Disk
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data:
+        name: pvc-1234
+        sizeGb: "100"
+        type: https://www.googleapis.com/compute/v1/projects/acme-prod/zones/europe-west1-c/diskTypes/pd-balanced
+        zone: https://www.googleapis.com/compute/v1/projects/acme-prod/zones/europe-west1-c
+        users: ["https://www.googleapis.com/compute/v1/projects/acme-prod/zones/europe-west1-c/instances/gke-prod-pool-a-2"]
+
+  - name: //compute.googleapis.com/projects/acme-prod/global/networks/acme-vpc
+    assetType: compute.googleapis.com/Network
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data: {name: acme-vpc}
+
+  - name: //compute.googleapis.com/projects/acme-prod/regions/europe-west1/subnetworks/gke-subnet
+    assetType: compute.googleapis.com/Subnetwork
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data:
+        name: gke-subnet
+        region: https://www.googleapis.com/compute/v1/projects/acme-prod/regions/europe-west1
+        network: https://www.googleapis.com/compute/v1/projects/acme-prod/global/networks/acme-vpc
+
+  - name: //cloudsql.googleapis.com/projects/acme-prod/instances/checkout-db
+    assetType: sqladmin.googleapis.com/Instance
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      location: europe-west1
+      data:
+        name: checkout-db
+        databaseVersion: POSTGRES_15
+        connectionName: acme-prod:europe-west1:checkout-db
+        state: RUNNABLE
+        ipAddresses: [{ipAddress: 10.60.0.3, type: PRIVATE}]
+        settings:
+          tier: db-custom-2-7680
+          availabilityType: REGIONAL
+          backupConfiguration: {enabled: true}
+          ipConfiguration: {privateNetwork: projects/acme-prod/global/networks/acme-vpc}
+
+  - name: //redis.googleapis.com/projects/acme-prod/locations/europe-west1/instances/checkout-cache
+    assetType: redis.googleapis.com/Instance
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data:
+        name: projects/acme-prod/locations/europe-west1/instances/checkout-cache
+        host: 10.40.0.5
+        port: 6379
+        tier: STANDARD_HA
+        labels: {service: checkout}
+        authorizedNetwork: projects/acme-prod/global/networks/acme-vpc
+
+  - name: //pubsub.googleapis.com/projects/acme-prod/topics/orders
+    assetType: pubsub.googleapis.com/Topic
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data: {name: projects/acme-prod/topics/orders}
+    iamPolicy:
+      bindings:
+        - role: roles/pubsub.publisher
+          members: ["serviceAccount:checkout@acme-prod.iam.gserviceaccount.com"]
+
+  - name: //pubsub.googleapis.com/projects/acme-prod/subscriptions/payments-orders
+    assetType: pubsub.googleapis.com/Subscription
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data: {name: projects/acme-prod/subscriptions/payments-orders, topic: projects/acme-prod/topics/orders, ackDeadlineSeconds: 30}
+    iamPolicy:
+      bindings:
+        - role: roles/pubsub.subscriber
+          members: ["principal://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/acme-prod.svc.id.goog/subject/ns/payments/sa/payments"]
+
+  - name: //storage.googleapis.com/acme-checkout-receipts
+    assetType: storage.googleapis.com/Bucket
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data:
+        name: acme-checkout-receipts
+        storageClass: STANDARD
+        iamConfiguration: {uniformBucketLevelAccess: {enabled: true}, publicAccessPrevention: enforced}
+    iamPolicy:
+      bindings:
+        - role: roles/storage.objectAdmin
+          members: ["serviceAccount:checkout@acme-prod.iam.gserviceaccount.com"]
+
+  - name: //storage.googleapis.com/acme-public-assets
+    assetType: storage.googleapis.com/Bucket
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data: {name: acme-public-assets, storageClass: STANDARD}
+    iamPolicy:
+      bindings:
+        - role: roles/storage.objectViewer
+          members: [allUsers]
+
+  # SA asset names use the numeric uniqueId; the mapper re-keys them by email.
+  - name: //iam.googleapis.com/projects/acme-prod/serviceAccounts/111111111111111111111
+    assetType: iam.googleapis.com/ServiceAccount
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data: {email: checkout@acme-prod.iam.gserviceaccount.com, displayName: checkout, uniqueId: "111111111111111111111"}
+    iamPolicy:
+      bindings:
+        - role: roles/iam.workloadIdentityUser
+          members: ["serviceAccount:acme-prod.svc.id.goog[checkout/checkout-api]"]
+
+  - name: //iam.googleapis.com/projects/acme-prod/serviceAccounts/222222222222222222222
+    assetType: iam.googleapis.com/ServiceAccount
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data: {email: gke-nodes@acme-prod.iam.gserviceaccount.com, displayName: GKE nodes}
+
+  - name: //iam.googleapis.com/projects/acme-prod/serviceAccounts/333333333333333333333
+    assetType: iam.googleapis.com/ServiceAccount
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data: {email: payments-legacy@acme-prod.iam.gserviceaccount.com, displayName: legacy payments}
+
+  # ---- GCLB created by the GKE Ingress controller for checkout/checkout
+  - name: //compute.googleapis.com/projects/acme-prod/global/forwardingRules/k8s2-fr-7d1a2b3c-checkout-checkout-x1y2z3
+    assetType: compute.googleapis.com/GlobalForwardingRule
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data:
+        name: k8s2-fr-7d1a2b3c-checkout-checkout-x1y2z3
+        IPAddress: 34.120.50.10
+        portRange: 80-80
+        loadBalancingScheme: EXTERNAL_MANAGED
+        target: https://www.googleapis.com/compute/v1/projects/acme-prod/global/targetHttpProxies/k8s2-tp-7d1a2b3c-checkout-checkout-x1y2z3
+
+  - name: //compute.googleapis.com/projects/acme-prod/global/targetHttpProxies/k8s2-tp-7d1a2b3c-checkout-checkout-x1y2z3
+    assetType: compute.googleapis.com/TargetHttpProxy
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data:
+        name: k8s2-tp-7d1a2b3c-checkout-checkout-x1y2z3
+        urlMap: https://www.googleapis.com/compute/v1/projects/acme-prod/global/urlMaps/k8s2-um-7d1a2b3c-checkout-checkout-x1y2z3
+
+  - name: //compute.googleapis.com/projects/acme-prod/global/urlMaps/k8s2-um-7d1a2b3c-checkout-checkout-x1y2z3
+    assetType: compute.googleapis.com/UrlMap
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data:
+        name: k8s2-um-7d1a2b3c-checkout-checkout-x1y2z3
+        defaultService: https://www.googleapis.com/compute/v1/projects/acme-prod/global/backendServices/k8s1-7d1a2b3c-checkout-checkout-api-8080-5e6f7a8b
+        hostRules: [{hosts: [checkout.acme.dev], pathMatcher: host-checkout}]
+        pathMatchers:
+          - name: host-checkout
+            defaultService: https://www.googleapis.com/compute/v1/projects/acme-prod/global/backendServices/k8s1-7d1a2b3c-checkout-checkout-api-8080-5e6f7a8b
+
+  - name: //compute.googleapis.com/projects/acme-prod/global/backendServices/k8s1-7d1a2b3c-checkout-checkout-api-8080-5e6f7a8b
+    assetType: compute.googleapis.com/BackendService
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data:
+        name: k8s1-7d1a2b3c-checkout-checkout-api-8080-5e6f7a8b
+        protocol: HTTP
+        loadBalancingScheme: EXTERNAL_MANAGED
+        backends:
+          - group: https://www.googleapis.com/compute/v1/projects/acme-prod/zones/europe-west1-b/networkEndpointGroups/k8s1-7d1a2b3c-checkout-checkout-api-8080-5e6f7a8b
+          - group: https://www.googleapis.com/compute/v1/projects/acme-prod/zones/europe-west1-c/networkEndpointGroups/k8s1-7d1a2b3c-checkout-checkout-api-8080-5e6f7a8b
+
+  - name: //compute.googleapis.com/projects/acme-prod/zones/europe-west1-b/networkEndpointGroups/k8s1-7d1a2b3c-checkout-checkout-api-8080-5e6f7a8b
+    assetType: compute.googleapis.com/NetworkEndpointGroup
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data:
+        name: k8s1-7d1a2b3c-checkout-checkout-api-8080-5e6f7a8b
+        zone: https://www.googleapis.com/compute/v1/projects/acme-prod/zones/europe-west1-b
+        network: https://www.googleapis.com/compute/v1/projects/acme-prod/global/networks/acme-vpc
+
+  - name: //compute.googleapis.com/projects/acme-prod/zones/europe-west1-c/networkEndpointGroups/k8s1-7d1a2b3c-checkout-checkout-api-8080-5e6f7a8b
+    assetType: compute.googleapis.com/NetworkEndpointGroup
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data:
+        name: k8s1-7d1a2b3c-checkout-checkout-api-8080-5e6f7a8b
+        zone: https://www.googleapis.com/compute/v1/projects/acme-prod/zones/europe-west1-c
+        network: https://www.googleapis.com/compute/v1/projects/acme-prod/global/networks/acme-vpc
+
+  - name: //dns.googleapis.com/projects/acme-prod/managedZones/acme-dev
+    assetType: dns.googleapis.com/ManagedZone
+    resource:
+      parent: //cloudresourcemanager.googleapis.com/projects/123456789012
+      data: {name: acme-dev, dnsName: acme.dev., visibility: public}

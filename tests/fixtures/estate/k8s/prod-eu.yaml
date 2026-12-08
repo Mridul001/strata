@@ -1,0 +1,454 @@
+# GKE cluster prod-eu (project acme-prod, europe-west1). Synthetic test estate.
+# Contains deliberately planted secrets (FAKE) that must never reach the store.
+apiVersion: v1
+kind: Namespace
+metadata: {name: checkout, uid: ns-1}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: payments, uid: ns-2}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: platform, uid: ns-3}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: argocd, uid: ns-4}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: kube-system, uid: ns-5}
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: gke-prod-pool-a-1
+  uid: node-1
+  labels: {topology.kubernetes.io/zone: europe-west1-b, cloud.google.com/gke-nodepool: pool-a}
+spec: {providerID: gce://acme-prod/europe-west1-b/gke-prod-pool-a-1}
+status:
+  addresses: [{type: InternalIP, address: 10.10.0.11}, {type: Hostname, address: gke-prod-pool-a-1}]
+  nodeInfo: {kubeletVersion: v1.30.5-gke.1014000}
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: gke-prod-pool-a-2
+  uid: node-2
+  labels: {topology.kubernetes.io/zone: europe-west1-c, cloud.google.com/gke-nodepool: pool-a}
+spec: {providerID: gce://acme-prod/europe-west1-c/gke-prod-pool-a-2}
+status:
+  addresses: [{type: InternalIP, address: 10.10.0.12}]
+  nodeInfo: {kubeletVersion: v1.30.5-gke.1014000}
+# ------------------------------------------------------------------ checkout
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout-api
+  namespace: checkout
+  uid: dep-checkout
+  labels: {app.kubernetes.io/name: checkout}
+  annotations:
+    argocd.argoproj.io/tracking-id: "checkout:apps/Deployment:checkout/checkout-api"
+    kubectl.kubernetes.io/last-applied-configuration: '{"spec":{"template":{"spec":{"containers":[{"env":[{"name":"STRIPE_KEY","value":"STRIPE-FAKE-LIVE-KEY-51HxFAKEFAKE00"}]}]}}}}'
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: checkout-api}}
+  template:
+    metadata: {labels: {app: checkout-api, app.kubernetes.io/name: checkout}}
+    spec:
+      serviceAccountName: checkout-api
+      containers:
+        - name: checkout-api
+          image: europe-docker.pkg.dev/acme-prod/apps/checkout-api:1.4.2
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.8.0
+status: {readyReplicas: 2, availableReplicas: 2}
+---
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: checkout-api-6d5f7c
+  namespace: checkout
+  uid: rs-checkout
+  labels: {app: checkout-api}
+  ownerReferences: [{apiVersion: apps/v1, kind: Deployment, name: checkout-api, uid: dep-checkout, controller: true}]
+spec:
+  replicas: 2
+  template:
+    metadata: {labels: {app: checkout-api}}
+    spec:
+      containers: [{name: checkout-api, image: europe-docker.pkg.dev/acme-prod/apps/checkout-api:1.4.2}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: checkout-api-6d5f7c-abcde
+  namespace: checkout
+  uid: pod-c1
+  labels: {app: checkout-api, app.kubernetes.io/name: checkout}
+  ownerReferences: [{apiVersion: apps/v1, kind: ReplicaSet, name: checkout-api-6d5f7c, controller: true}]
+spec:
+  nodeName: gke-prod-pool-a-1
+  serviceAccountName: checkout-api
+  volumes:
+    - name: config
+      configMap: {name: checkout-config}
+  containers:
+    - name: checkout-api
+      image: europe-docker.pkg.dev/acme-prod/apps/checkout-api:1.4.2
+      args: ["--port=8080", "--token=ghp_FAKEtoken1234567890abcdefghijklmnopqrst"]
+      env:
+        - {name: ORDERS_TOPIC, value: projects/acme-prod/topics/orders}
+        - {name: PAYMENTS_URL, value: "http://payments.payments.svc.cluster.local:8080/v1"}
+        - {name: RECEIPTS_BUCKET, value: "gs://acme-checkout-receipts"}
+        - {name: STRIPE_KEY, value: STRIPE-FAKE-LIVE-KEY-51HxFAKEFAKE00}
+        - name: DB_PASSWORD
+          valueFrom: {secretKeyRef: {name: checkout-db, key: password}}
+      envFrom:
+        - configMapRef: {name: checkout-config}
+    - name: cloud-sql-proxy
+      image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.8.0
+      args: ["--private-ip", "--port=5432", "acme-prod:europe-west1:checkout-db"]
+status:
+  phase: Running
+  podIP: 10.20.1.11
+  podIPs: [{ip: 10.20.1.11}]
+  containerStatuses:
+    - {name: checkout-api, ready: true, restartCount: 0, state: {running: {startedAt: "2026-12-01T10:00:00Z"}}}
+    - {name: cloud-sql-proxy, ready: true, restartCount: 1, state: {running: {}}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: checkout-api-6d5f7c-fghij
+  namespace: checkout
+  uid: pod-c2
+  labels: {app: checkout-api, app.kubernetes.io/name: checkout}
+  ownerReferences: [{apiVersion: apps/v1, kind: ReplicaSet, name: checkout-api-6d5f7c, controller: true}]
+spec:
+  nodeName: gke-prod-pool-a-2
+  serviceAccountName: checkout-api
+  containers:
+    - name: checkout-api
+      image: europe-docker.pkg.dev/acme-prod/apps/checkout-api:1.4.2
+      env:
+        - {name: ORDERS_TOPIC, value: projects/acme-prod/topics/orders}
+        - {name: STRIPE_KEY, value: STRIPE-FAKE-LIVE-KEY-51HxFAKEFAKE00}
+    - name: cloud-sql-proxy
+      image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.8.0
+      args: ["--private-ip", "acme-prod:europe-west1:checkout-db"]
+status:
+  phase: Running
+  podIP: 10.20.2.12
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: checkout-api
+  namespace: checkout
+  uid: sa-checkout
+  annotations: {iam.gke.io/gcp-service-account: checkout@acme-prod.iam.gserviceaccount.com}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout-api
+  namespace: checkout
+  uid: svc-checkout
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}'
+    cloud.google.com/neg-status: '{"network_endpoint_groups":{"8080":"k8s1-7d1a2b3c-checkout-checkout-api-8080-5e6f7a8b"},"zones":["europe-west1-b","europe-west1-c"]}'
+spec:
+  type: ClusterIP
+  clusterIP: 10.30.0.21
+  selector: {app: checkout-api}
+  ports: [{port: 8080, targetPort: 8080, protocol: TCP}]
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: checkout-api-x7k2p
+  namespace: checkout
+  labels: {kubernetes.io/service-name: checkout-api}
+endpoints:
+  - addresses: [10.20.1.11]
+    conditions: {ready: true}
+    targetRef: {kind: Pod, name: checkout-api-6d5f7c-abcde, namespace: checkout}
+  - addresses: [10.20.2.12]
+    conditions: {ready: true}
+    targetRef: {kind: Pod, name: checkout-api-6d5f7c-fghij, namespace: checkout}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: checkout
+  namespace: checkout
+  annotations:
+    ingress.kubernetes.io/forwarding-rule: k8s2-fr-7d1a2b3c-checkout-checkout-x1y2z3
+    ingress.kubernetes.io/target-proxy: k8s2-tp-7d1a2b3c-checkout-checkout-x1y2z3
+    ingress.kubernetes.io/url-map: k8s2-um-7d1a2b3c-checkout-checkout-x1y2z3
+    ingress.kubernetes.io/backends: '{"k8s1-7d1a2b3c-checkout-checkout-api-8080-5e6f7a8b":"HEALTHY"}'
+spec:
+  ingressClassName: gce
+  tls: [{hosts: [checkout.acme.dev], secretName: checkout-tls}]
+  rules:
+    - host: checkout.acme.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: checkout-api, port: {number: 8080}}}
+status:
+  loadBalancer: {ingress: [{ip: 34.120.50.10}]}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: checkout-api, namespace: checkout}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: checkout-api}
+  minReplicas: 2
+  maxReplicas: 10
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: checkout-api, namespace: checkout}
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {app: checkout-api}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: checkout-config, namespace: checkout}
+data:
+  PAYMENTS_HOST: payments.payments.svc.cluster.local
+  REDIS_ADDR: "10.40.0.5:6379"
+  FEATURE_FLAGS: "new-cart=true"
+  DATABASE_URL: "postgres://app:ConfigMapPassw0rd@10.60.0.3:5432/checkout"
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: checkout-db, namespace: checkout}
+type: Opaque
+data:
+  password: U3VwZXJTZWNyZXREYlBhc3N3b3JkIQ==
+stringData:
+  plain: PlainSecretValueThatMustNeverLeak
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: checkout-tls, namespace: checkout}
+type: kubernetes.io/tls
+data:
+  tls.key: LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0tRkFLRQ==
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: checkout-allow-ingress, namespace: checkout}
+spec:
+  podSelector: {matchLabels: {app: checkout-api}}
+  policyTypes: [Ingress]
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: checkout-tls, namespace: checkout}
+spec: {secretName: checkout-tls, dnsNames: [checkout.acme.dev]}
+status:
+  conditions: [{type: Ready, status: "True", reason: Ready, message: "Certificate is up to date"}]
+# ------------------------------------------------------------------ payments
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments
+  namespace: payments
+  labels: {app: payments-svc}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: payments-svc}}
+  template:
+    metadata: {labels: {app: payments-svc}}
+    spec:
+      serviceAccountName: payments
+      containers: [{name: payments, image: "europe-docker.pkg.dev/acme-prod/apps/payments:2.0.1"}]
+---
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: payments-7f8c9d
+  namespace: payments
+  ownerReferences: [{apiVersion: apps/v1, kind: Deployment, name: payments, controller: true}]
+spec: {replicas: 1}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: payments-7f8c9d-klmno
+  namespace: payments
+  labels: {app: payments-svc}
+  ownerReferences: [{apiVersion: apps/v1, kind: ReplicaSet, name: payments-7f8c9d, controller: true}]
+spec:
+  nodeName: gke-prod-pool-a-1
+  serviceAccountName: payments
+  containers:
+    - name: payments
+      image: "europe-docker.pkg.dev/acme-prod/apps/payments:2.0.1"
+      env:
+        - {name: ORDERS_SUBSCRIPTION, value: projects/acme-prod/subscriptions/payments-orders}
+status: {phase: Running, podIP: 10.20.1.21}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: payments-ledger
+  namespace: payments
+  labels: {app: payments-ledger}
+spec:
+  serviceName: payments-ledger
+  selector: {matchLabels: {app: payments-ledger}}
+  template:
+    metadata: {labels: {app: payments-ledger}}
+    spec:
+      containers: [{name: ledger, image: "europe-docker.pkg.dev/acme-prod/apps/ledger:0.9.0"}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: payments-ledger-0
+  namespace: payments
+  labels: {app: payments-ledger}
+  ownerReferences: [{apiVersion: apps/v1, kind: StatefulSet, name: payments-ledger, controller: true}]
+spec:
+  nodeName: gke-prod-pool-a-2
+  serviceAccountName: payments
+  volumes:
+    - name: data
+      persistentVolumeClaim: {claimName: data-payments-ledger-0}
+  containers: [{name: ledger, image: "europe-docker.pkg.dev/acme-prod/apps/ledger:0.9.0"}]
+status: {phase: Running, podIP: 10.20.2.31}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: data-payments-ledger-0, namespace: payments}
+spec:
+  storageClassName: standard-rwo
+  volumeName: pvc-1234
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 100Gi}}
+status: {phase: Bound}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: pvc-1234}
+spec:
+  storageClassName: standard-rwo
+  capacity: {storage: 100Gi}
+  csi: {driver: pd.csi.storage.gke.io, volumeHandle: projects/acme-prod/zones/europe-west1-c/disks/pvc-1234}
+status: {phase: Bound}
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: standard-rwo}
+provisioner: pd.csi.storage.gke.io
+---
+apiVersion: v1
+kind: Service
+metadata: {name: payments, namespace: payments}
+spec:
+  clusterIP: 10.30.0.31
+  selector: {app: payments-svc}
+  ports: [{port: 8080}]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: payments, namespace: payments}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: internal-gw, namespace: payments}
+spec:
+  gatewayClassName: gke-l7-rilb
+  listeners: [{name: http, protocol: HTTP, port: 80}]
+status:
+  addresses: [{type: IPAddress, value: 10.50.0.9}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: payments, namespace: payments}
+spec:
+  parentRefs: [{name: internal-gw}]
+  hostnames: [pay.internal.acme.dev]
+  rules:
+    - backendRefs: [{name: payments, port: 8080}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: secret-reader, namespace: payments}
+rules: [{apiGroups: [""], resources: [secrets], verbs: [get, list]}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: payments-secret-reader, namespace: payments}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: secret-reader}
+subjects: [{kind: ServiceAccount, name: payments, namespace: payments}]
+# ------------------------------------------------------------------ platform / unlinked
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: legacy-report, namespace: platform}
+spec:
+  schedule: "0 3 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers: [{name: report, image: "europe-docker.pkg.dev/acme-prod/tools/reporter:1.0"}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orphan-worker
+  namespace: platform
+  labels: {acme.dev/service: billing}
+spec:
+  template:
+    metadata: {labels: {acme.dev/service: billing}}
+    spec:
+      containers: [{name: worker, image: "europe-docker.pkg.dev/acme-prod/tools/worker:3"}]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: checkout, namespace: argocd}
+spec:
+  source: {repoURL: "https://github.com/acme/checkout-deploy.git", path: k8s/prod, targetRevision: main}
+  destination: {server: "https://kubernetes.default.svc", namespace: checkout}
+status:
+  sync: {status: Synced}
+  health: {status: Healthy}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: cluster-admin}
+rules: [{apiGroups: ["*"], resources: ["*"], verbs: ["*"]}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: gke-admins}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
+subjects: [{kind: Group, name: gke-admins@acme.dev, apiGroup: rbac.authorization.k8s.io}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kube-dns, namespace: kube-system, labels: {k8s-app: kube-dns}}
+spec:
+  template:
+    metadata: {labels: {k8s-app: kube-dns}}
+    spec:
+      containers: [{name: kubedns, image: "gke.gcr.io/k8s-dns-kube-dns:1.23.0"}]
+---
+apiVersion: v1
+kind: Event
+metadata: {name: noisy-event, namespace: checkout}
+message: "this kind is skipped"

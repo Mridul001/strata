@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "strata-infra"
+version = "0.1.0"
+description = "Strata: the infrastructure plane for a service knowledge graph (GKE, GCP Cloud Asset Inventory, Terraform, service catalog) anchored on canonical services, served over MCP and projected into Memgraph."
+requires-python = ">=3.11"
+dependencies = [
+  "pyyaml>=6",
+  "kubernetes>=30",
+  "google-cloud-asset>=3.26",
+  "google-auth>=2.30",
+  "requests>=2.31",
+  "mcp>=2.0",
+  "uvicorn>=0.30",
+  "neo4j>=5.20",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "jsonschema>=4"]
+
+[project.scripts]
+strata = "strata.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"

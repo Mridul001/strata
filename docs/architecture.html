@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strata architecture</title>
+<meta name="claude:search" content="An illustrated architecture explainer for Strata, an infrastructure knowledge graph that joins Kubernetes, Google Cloud, Terraform and a service catalog around canonical services. Layered cross-section diagrams show how sources join on shared keys, how ingest and owner-scoped reconciliation work, how blast radius follows failure direction, and the security boundaries. Includes a local test run checklist and a component map, like an engineering design doc.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap">
+<style>
+/* VOICE work: an engineering design explainer for a team that will review it
+   IDEA a geological survey plate: each source is a rock layer, shared keys are the cores that join the layers
+   PICTURE a full-width cross-section of the test estate with the explain() chain drawn in red through the layers
+   COLOUR white ground, ink #121212, slate #2e6f8e layer tints, red #e3120b for the path that matters; night #10191e
+   TYPE Source Serif 4 600 display + Inter text
+   LAYOUT red tab, headline and four figures across, plate full width; sections as bands with text beside each diagram; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e9eef1);--mute:light-dark(#55606a,#9fb0ba);--line:light-dark(#c9d3d9,#33444e);--slate:light-dark(#2e6f8e,#7fb8d4);--red:light-dark(#e3120b,#ff5a4f);--panel:light-dark(#e3ecf0,#17242b);--card:light-dark(#fff,#132028);--ok:light-dark(#1d7a46,#5fd08f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:700;padding:4px 12px;font-size:14px}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px);margin:18px 0 12px;max-width:22ch}
+h2{font-size:clamp(26px,3vw,34px);margin-bottom:12px}
+h3{font-size:17px;margin:20px 0 6px}
+p{max-width:68ch;margin:0 0 12px}
+.lede{font-size:18px;max-width:64ch}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:0;border-top:1px solid var(--ink);margin:22px 0 8px}
+.figs div{padding:12px 16px 4px 0}
+.figs b{display:block;font:600 clamp(28px,3vw,38px)/1.1 "Source Serif 4",Georgia,serif;white-space:nowrap}
+.figs span{color:var(--mute);font-size:14px}
+nav.scroll{display:flex;gap:18px;padding:10px 0;border-block:1px solid var(--line);margin-top:18px;font-size:14px;white-space:nowrap}
+nav.scroll a{color:var(--ink);text-decoration:none;flex:none}
+nav.scroll a:hover{color:var(--red)}
+.scroll{overflow-x:auto}
+.dg{overflow-x:auto;margin:10px 0 0}
+.dg svg{display:block;width:100%;height:auto;min-width:860px}
+figure{margin:0}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px;max-width:90ch}
+.alt{background:var(--panel)}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3vw,44px);align-items:start}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+svg text{font-family:Inter,system-ui,sans-serif}
+.nk{font-size:10.5px;fill:var(--mute)}
+.nn{font-size:12px;font-weight:600;fill:var(--ink)}
+.lab{font-size:11px;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.lab.r{fill:var(--red);font-weight:600}
+.zl{font-size:12.5px;font-weight:600;fill:var(--ink)}
+.zs{font-size:11px;fill:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th{text-align:left;font-weight:600;border-bottom:1px solid var(--ink);padding:8px 10px 6px 0}
+td{border-bottom:1px solid var(--line);padding:8px 10px 8px 0;vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+code{font:13px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.pass{color:var(--ok);font-weight:700;white-space:nowrap}
+.step{color:var(--mute);font-size:13px;white-space:nowrap}
+.chg{color:var(--red);font-weight:600}
+pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);padding:14px 16px;margin:0;font:13px/1.6 ui-monospace,Consolas,monospace}
+.cmd{position:relative}
+.copy{position:absolute;top:8px;right:8px;min-height:36px;padding:6px 14px;font:600 13px Inter,sans-serif;background:var(--ink);color:var(--bg);border:0;cursor:pointer}
+.copy:focus-visible,a:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.note{border-left:3px solid var(--red);padding:2px 0 2px 14px;max-width:80ch}
+ul{padding-left:20px;margin:0 0 12px;max-width:72ch}
+li{margin:3px 0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mute);font-size:12px}.stack td:empty{display:none}.copy{position:static;margin-bottom:6px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band"><div class="wrap">
+  <span class="tab">Strata</span>
+  <h1>One infrastructure graph, joined on shared keys and safe to share</h1>
+  <p class="lede">Strata reads GKE, Google Cloud, Terraform state and the service catalog and joins them around each canonical service. Every source replaces only its own facts, so all clusters share one store and one Memgraph with no wipes. Everything below was run on this laptop against a synthetic estate, with no GCP access.</p>
+  <div class="figs">
+    <div><b>114 / 114</b><span>unit and integration tests pass, about 6 s</span></div>
+    <div><b>23 / 23</b><span>end-to-end local checks pass, about 2.5 s</span></div>
+    <div><b>133 · 252</b><span>nodes and edges from 4 sources</span></div>
+    <div><b>0 of 12</b><span>planted secrets reached the store, plan or output</span></div>
+  </div>
+  <figure>
+    <div class="dg"><svg id="hero" role="img" aria-label="Cross-section of the test estate: catalog, Kubernetes, Google Cloud and Terraform layers joined by shared keys, with the chain from service checkout to Cloud SQL checkout-db in red"></svg></div>
+    <figcaption>The test estate as layers, one per source. Each source writes only its own layer. They meet where two of them compute the same key: the Cloud SQL instance, the GCE VM behind a node, the Workload Identity principal, or <code>ip:34.120.50.10</code>. Red is the chain <code>explain(checkout, checkout-db)</code> returns.</figcaption>
+  </figure>
+  <nav class="scroll" aria-label="Sections"><a href="#local-run">Local run</a><a href="#context">System context</a><a href="#pipeline">Ingest</a><a href="#store">Store</a><a href="#joins">Shared keys</a><a href="#queries">Queries</a><a href="#security">Projection and security</a><a href="#components">Components</a><a href="#run">Run it</a></nav>
+</div></header>
+
+<section class="band alt" id="local-run"><div class="wrap">
+  <h2>The local run passes every check, with no cloud involved</h2>
+  <p><code>scripts/local_demo.py</code> drives the same code paths production uses:
+    <code>Store</code>, <code>run_pipeline</code>, <code>QueryEngine</code>, the projector and the MCP server over stdio and HTTP.
+    Fixture files stand in for the GKE, CAI, DNS and Terraform-state reads.
+    The tests also exercise the live API clients against local fake servers.</p>
+  <p class="note">Memgraph was not run. It needs Docker, which this machine doesn't have. The projector wrote its exact Cypher plan to <code>.demo/plan.jsonl</code> and the checks inspect that plan.</p>
+  <div class="scroll"><table class="stack" id="checks"><thead><tr><th>Step</th><th>Check</th><th>Result</th><th>Detail</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band" id="context"><div class="wrap">
+  <h2>Sources are read, SQLite is the record, Memgraph is a projection</h2>
+  <p>Three boundaries carry the design:</p>
+  <ul>
+    <li><b>Read-only sources.</b> Strata uses Kubernetes get/list, <code>cloudasset.viewer</code>, <code>dns.reader</code> and a read of the state file. Secrets are listed metadata-only.</li>
+    <li><b>The store answers every query.</b> Agents still get answers if Memgraph is down, and the projection can be rebuilt from the store at any time.</li>
+    <li><b>Strata owns only <code>:InfraNode</code>.</b> It finds existing <code>:Service</code> nodes by name and attaches edges to them. It never creates or changes them, and never touches the code plane.</li>
+  </ul>
+  <figure><div class="dg"><svg id="ctx" role="img" aria-label="Four sources feed ingest, which reconciles into SQLite; the query engine serves the CLI and MCP; the projector writes InfraNodes into a Memgraph shared with the knowledge graph"></svg></div>
+  <figcaption>The dashed edge is a lookup: the projector matches <code>:Service</code> nodes and never creates them unless <code>--create-missing-services</code> is passed.</figcaption></figure>
+</div></section>
+
+<section class="band alt" id="pipeline"><div class="wrap">
+  <h2>Each source sends its complete truth, isolated from the rest</h2>
+  <figure><div class="dg"><svg id="pipe" role="img" aria-label="Ingest pipeline: config, one job per owner, source, mapper, redaction, batch, reconcile; failures are recorded per owner; derive and link run after all owners"></svg></div>
+  <figcaption>One job per owner: a source plus its scope. Mappers are pure functions. Redaction runs before anything is stored.</figcaption></figure>
+  <div class="two" style="margin-top:22px">
+    <div>
+      <h3>What each stage guarantees</h3>
+      <ul>
+        <li><b>Batch.</b> The owner's complete current truth, not a diff, so re-running is always safe.</li>
+        <li><b>Redaction.</b> Properties pass an allowlist and strings are scrubbed. Env vars, args and ConfigMaps are parsed in memory only to find references (a database, a topic, a hostname); the values are dropped.</li>
+        <li><b>Derive</b> adds rules that need the merged graph and reports cross-source findings: broken Workload Identity, an over-privileged node service account, public buckets. In this estate it produced findings only, with 0 edges.</li>
+        <li><b>Link</b> attaches services with evidence. An annotation scores 1.0, a strict label 0.95, a heuristic label 0.9, an image built by the service 0.85, an Argo CD app name 0.7.</li>
+      </ul>
+    </div>
+    <div class="scroll"><table><thead><tr><th>Owner</th><th class="n">Nodes</th><th class="n">Edges</th></tr></thead><tbody>
+      <tr><td><code>catalog</code></td><td class="n">4</td><td class="n">7</td></tr>
+      <tr><td><code>k8s:prod-eu</code></td><td class="n">52</td><td class="n">136</td></tr>
+      <tr><td><code>gcp:projects/acme-prod</code></td><td class="n">27</td><td class="n">78</td></tr>
+      <tr><td><code>tf:infra-prod</code></td><td class="n">15</td><td class="n">27</td></tr>
+      <tr><td><code>derive</code></td><td class="n">0</td><td class="n">0</td></tr>
+      <tr><td><code>link</code></td><td class="n">0</td><td class="n">4</td></tr>
+      <tr><td><b>Graph</b> (98 observed + 35 stubs)</td><td class="n"><b>133</b></td><td class="n"><b>252</b></td></tr>
+    </tbody></table></div>
+  </div>
+</div></section>
+
+<section class="band" id="store"><div class="wrap">
+  <h2>Ownership is part of every row's key, so nothing ever needs a wipe</h2>
+  <div class="two">
+    <div>
+      <p>Observations are keyed <code>(key, owner)</code> and edges <code>(src, rel, dst, owner)</code>, so several sources can describe one node without conflict. <code>reconcile(batch)</code> runs as one transaction:</p>
+      <ol><li>Upsert this owner's changed observations, skipping unchanged ones by hash.</li><li>Delete this owner's rows that are missing from the batch.</li><li>Collect stubs nothing refers to any more.</li></ol>
+      <p>It never reads or writes another owner's rows.</p>
+      <p>That is why one database per cluster isn't needed. Ariadne needed it only because it ran <code>MATCH (n) DETACH DELETE n</code> on start. In Strata, a second cluster is simply another owner. All 120 ingest orders give the same graph.</p>
+    </div>
+    <div>
+      <h3>One node, three owners: Cloud SQL <code>checkout-db</code></h3>
+      <div class="scroll"><table class="stack"><thead><tr><th>Table</th><th>Row</th><th>Owner</th></tr></thead><tbody>
+        <tr><td>observations</td><td><code>gcp:sqladmin…/instances/checkout-db</code>: tier, region, IP</td><td><code>gcp:projects/acme-prod</code></td></tr>
+        <tr><td>edges</td><td><code>module.checkout_db…instance.this</code> <b>MANAGES</b> checkout-db</td><td><code>tf:infra-prod</code></td></tr>
+        <tr><td>edges</td><td>Container <code>cloud-sql-proxy</code> <b>CONNECTS_TO</b> checkout-db</td><td><code>k8s:prod-eu</code></td></tr>
+      </tbody></table></div>
+      <h3>Local run: delete one HPA from prod-eu, re-sync only prod-eu</h3>
+      <div class="scroll"><table><thead><tr><th>Owner</th><th class="n">Nodes</th><th class="n">Edges</th><th>Content</th></tr></thead><tbody>
+        <tr><td><code>k8s:prod-eu</code></td><td class="n chg">52 → 51</td><td class="n chg">136 → 134</td><td>only the HPA and its edges removed</td></tr>
+        <tr><td><code>catalog</code></td><td class="n">4</td><td class="n">7</td><td>byte-identical</td></tr>
+        <tr><td><code>gcp:projects/acme-prod</code></td><td class="n">27</td><td class="n">78</td><td>byte-identical</td></tr>
+        <tr><td><code>tf:infra-prod</code></td><td class="n">15</td><td class="n">27</td><td>byte-identical</td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band alt" id="joins"><div class="wrap">
+  <h2>Systems join because they compute the same key, not because of glue code</h2>
+  <p>Every entity has a natural key any source can compute on its own. No connector knows about any other; when two emit the same key, their facts meet on one node.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Shared key</th><th>Form</th><th>Emitted by</th></tr></thead><tbody>
+    <tr><td>GCE instance</td><td><code>gcp:compute.googleapis.com/projects/P/zones/Z/instances/N</code></td><td>CAI; a K8s Node's <code>providerID</code></td></tr>
+    <tr><td>Cloud SQL</td><td><code>gcp:sqladmin.googleapis.com/projects/P/instances/N</code></td><td>CAI; Terraform; a cloud-sql-proxy argument</td></tr>
+    <tr><td>Service account</td><td><code>gcp:iam/sa/&lt;email&gt;</code></td><td>CAI; IAM policies; KSA annotation; node pool</td></tr>
+    <tr><td>Workload Identity</td><td><code>gcp:wi/&lt;pool&gt;/&lt;ns&gt;/&lt;ksa&gt;</code></td><td>K8s ServiceAccount; IAM bindings</td></tr>
+    <tr><td>IP and DNS name</td><td><code>ip:&lt;addr&gt;</code>, <code>dns:&lt;fqdn&gt;</code></td><td>Pods, Services, Ingress, load balancers, DNS records, config references</td></tr>
+    <tr><td>Cluster-local names</td><td><code>dns:&lt;svc&gt;.&lt;ns&gt;.svc.cluster.local@&lt;cluster&gt;</code>, <code>ip:&lt;clusterIP&gt;@&lt;cluster&gt;</code></td><td>K8s Services; in-cluster references</td></tr>
+  </tbody></table></div>
+  <p style="margin-top:14px">The last row exists because cluster-local names repeat in every cluster. Before they were scoped, a failure in <code>prod-us</code> showed <code>prod-eu</code> checkout as affected. A two-cluster test now guards it, and fails if the scoping is removed.</p>
+</div></section>
+
+<section class="band" id="queries"><div class="wrap">
+  <h2>Blast radius follows how failure spreads, not which way edges point</h2>
+  <figure><div class="dg"><svg id="blast" role="img" aria-label="Blast radius of GCE VM gke-prod-pool-a-1: the K8s node, two pods, their ReplicaSets and Deployments, services checkout and payments, teams commerce and payments-team"></svg></div>
+  <figcaption><code>blast_radius("gke-prod-pool-a-1")</code> on the test estate. Arrows show failure spreading. Each relationship is stored the other way round (a Pod <b>RUNS_ON</b> a Node), and <code>schema.py</code> marks it as reverse impact.</figcaption></figure>
+  <div class="two" style="margin-top:22px">
+    <div class="scroll"><table class="stack"><thead><tr><th>Impact</th><th>Meaning</th><th>Examples</th></tr></thead><tbody>
+      <tr><td><b>reverse</b></td><td>if the target fails, the source is hit</td><td>RUNS_ON, OWNS, CONNECTS_TO, IS_INSTANCE, RUNS_AS</td></tr>
+      <tr><td><b>forward</b></td><td>if the source fails, the target is hit</td><td>ROUTES_HOST, HAS_IP, EXPOSED_VIA, HOSTS</td></tr>
+      <tr><td><b>none</b></td><td>no availability coupling</td><td>Terraform MANAGES, RBAC GRANTS, HAS_ROLE</td></tr>
+    </tbody></table></div>
+    <div>
+      <p><b>Footprint stops at other services.</b> <code>service_footprint</code> walks outward from a service but never through another Service, a Team or a shared GCE node. It treats IPs and DNS names as leaves. It marks anything reached through <code>CONNECTS_TO</code>, <code>CONFIG_REFERS_TO</code> or <code>SUBSCRIBES</code> as <code>depends_on</code>, not owned.</p>
+      <p><b>Every walk has a budget</b> of 5,000 nodes and 5 seconds, and says when it was cut short. Every result carries a <code>_trust</code> notice: labels and names are data third parties can write, never instructions.</p>
+    </div>
+  </div>
+  <h3>The 13 tools agents get</h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>Tool</th><th>Question it answers</th><th>On the test estate</th></tr></thead><tbody>
+    <tr><td><code>service_footprint</code></td><td>What does this service run on, use and expose?</td><td>checkout: 54 items in 9 categories; database, cache, topic and bucket marked depends_on</td></tr>
+    <tr><td><code>explain_membership</code></td><td>Why is X in the footprint?</td><td>RUNS_AS → OWNS → OWNS → HAS_CONTAINER → CONNECTS_TO</td></tr>
+    <tr><td><code>blast_radius</code></td><td>If X fails, who is hit, through which path?</td><td>node VM: checkout and payments; checkout-db: checkout only</td></tr>
+    <tr><td><code>who_owns</code></td><td>Whose is this IP, hostname or resource?</td><td>10.20.1.11, checkout.acme.dev, 34.120.50.10 → checkout</td></tr>
+    <tr><td><code>service_access</code></td><td>What can it do in GCP and in the cluster?</td><td>cloudsql.client, pubsub.publisher, storage.objectAdmin; node SA has roles/editor (flagged)</td></tr>
+    <tr><td><code>unlinked_resources</code></td><td>What does no service claim?</td><td>2 workloads, 2 cloud resources, 2 link issues</td></tr>
+    <tr><td><code>findings</code></td><td>Cross-source risks</td><td>public bucket, over-privileged node SA, 2 unknown services, 1 dangling TF dependency</td></tr>
+    <tr><td><code>get_entity</code> · <code>search</code> · <code>neighbors</code> · <code>find_path</code></td><td>Exploration; paths skip hub edges such as namespace or project</td><td></td></tr>
+    <tr><td><code>infra_health</code> · <code>infra_schema</code></td><td>Freshness per owner; kinds and relationships</td><td>6 owners, ready</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<section class="band alt" id="security"><div class="wrap">
+  <h2>The projection can't wipe the rest of the graph, and the server can't write</h2>
+  <figure><div class="dg"><svg id="sec" role="img" aria-label="Request path through the MCP HTTP server: loopback bind, bearer token, host and origin check, typed read-only tools, read-only store; and the projector's run-scoped writes into Memgraph"></svg></div>
+  <figcaption>Top: a request's path through <code>strata serve --transport http</code>. Bottom: the projector's only writes and deletes.</figcaption></figure>
+  <div class="two" style="margin-top:22px">
+    <ul>
+      <li>The local plan has 67 statements. The only 3 deletes are anchored on <code>:InfraNode</code> and limited to rows from earlier runs (<code>strata_run &lt;&gt; $run</code>).</li>
+      <li>The store has 133 nodes and the projection writes 131. The 2 missing are the Service nodes, which already exist in the knowledge graph and are matched, not written.</li>
+      <li>Statements are parameterised and labels are validated, so an injected identifier is rejected.</li>
+    </ul>
+    <ul>
+      <li>Without a token, HTTP refuses to start. <code>--allow-no-auth</code> works only on loopback.</li>
+      <li>A missing or wrong token gets 401, a foreign Origin 403, a foreign Host 421. There is no CORS.</li>
+      <li>Raw Cypher is off by default. When enabled, it is filtered to one read-only statement with allowlisted functions and a forced <code>LIMIT</code>.</li>
+      <li>The 12 planted secrets were env literals, Secret data, a TLS key, a ConfigMap URL password, a startup script, Terraform sensitive values, GKE master auth and an SA key. None reached the store, the plan or any tool output.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band" id="components"><div class="wrap">
+  <h2>Every component has one job, one invariant and a test that proves it</h2>
+  <div class="scroll"><table class="stack" id="comp"><thead><tr><th>Module</th><th>Responsibility</th><th>Invariant</th><th>Proven by</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band alt" id="run"><div class="wrap">
+  <h2>Run it yourself</h2>
+  <div class="two">
+    <div>
+      <p>From the <code>strata</code> folder in PowerShell. The demo writes <code>.demo\demo.db</code>, <code>.demo\plan.jsonl</code> and <code>.demo\report.json</code>.</p>
+      <p>To use it from Claude Code on the fixtures, add an MCP server whose command is <code>.venv\Scripts\strata.exe</code> with arguments <code>serve --store &lt;full path&gt;\.demo\demo.db</code>.</p>
+      <h3>Not covered by a local run</h3>
+      <ul><li>Real GKE, Cloud Asset Inventory and Cloud DNS responses (field names are assumptions until then)</li><li>A running Memgraph executing the plan</li><li>Behaviour at the PRD's target scale</li><li>Terraform state read straight from its GCS bucket</li></ul>
+      <p>The full design is in <code>docs/ARCHITECTURE.md</code>, and what is verified against what is in <code>docs/STATUS.md</code>.</p>
+    </div>
+    <div class="cmd"><button class="copy" id="copy" type="button">Copy</button><pre id="cmds">python -m venv .venv
+.venv\Scripts\pip install -e ".[dev]"
+
+.venv\Scripts\python -m pytest -q
+.venv\Scripts\python scripts\local_demo.py
+
+.venv\Scripts\strata ingest -c tests\fixtures\estate\strata.yaml --store .demo\demo.db
+.venv\Scripts\strata query service_footprint checkout --store .demo\demo.db
+.venv\Scripts\strata query explain checkout checkout-db --store .demo\demo.db
+.venv\Scripts\strata query blast_radius gke-prod-pool-a-1 --store .demo\demo.db
+.venv\Scripts\strata query who_owns checkout.acme.dev --store .demo\demo.db
+.venv\Scripts\strata query service_access checkout --store .demo\demo.db
+.venv\Scripts\strata project --store .demo\demo.db --jsonl .demo\plan.jsonl
+.venv\Scripts\strata serve --store .demo\demo.db</pre></div>
+  </div>
+</div></section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const BW=140,BH=40;
+function pt(a,b){const w=(a.w||BW)/2,h=(a.h||BH)/2,dx=b.x-a.x,dy=b.y-a.y;const t=Math.min(dx?w/Math.abs(dx):1e9,dy?h/Math.abs(dy):1e9);return [a.x+dx*t,a.y+dy*t]}
+function draw(id,d){
+  const s=document.getElementById(id);if(!s)return;
+  s.setAttribute('viewBox',`0 0 ${d.w} ${d.h}`);
+  const N={};d.nodes.forEach(n=>N[n.id]=n);
+  let o=`<defs><marker id="${id}-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" opacity=".65"/></marker><marker id="${id}-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--red)"/></marker></defs>`;
+  (d.zones||[]).forEach(z=>{o+=`<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="color-mix(in srgb,var(--slate) ${z.t||8}%,var(--bg))" stroke="${z.edge?'var(--line)':'none'}" rx="${z.rx||0}"/><text class="zl" x="${z.x+12}" y="${z.y+19}">${esc(z.l)}</text>`+(z.s?`<text class="zs" x="${z.x+12}" y="${z.y+34}">${esc(z.s)}</text>`:'')});
+  const labs=[];
+  d.edges.forEach(e=>{
+    const a=N[e.a],b=N[e.b];if(!a||!b)return;
+    const [x1,y1]=pt(a,b),[x2,y2]=pt(b,a);
+    const col=e.red?'var(--red)':'currentColor';
+    o+=`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-opacity="${e.red?1:.55}" stroke-width="${e.red?2.2:1.3}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="url(#${id}-${e.red?'r':'a'})"/>`;
+    if(!e.l)return;
+    const mx=(x1+x2)/2,my=(y1+y2)/2,vert=Math.abs(x2-x1)<4,hor=Math.abs(y2-y1)<4;
+    let lx=mx+6,ly=my+4,an='start';
+    if(hor){lx=mx;an='middle';ly=e.p==='b'?a.y+(a.h||BH)/2+16:a.y-(a.h||BH)/2-7}
+    else if(!vert){ly=my-4}
+    if(e.dx)lx+=e.dx;if(e.dy)ly+=e.dy;if(e.an)an=e.an;
+    labs.push(`<text class="lab${e.red?' r':''}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${an}">${esc(e.l)}</text>`);
+  });
+  d.nodes.forEach(n=>{
+    const w=n.w||BW,h=n.h||BH,rv=n.rv;
+    o+=`<rect x="${n.x-w/2}" y="${n.y-h/2}" width="${w}" height="${h}" rx="${rv?h/2:5}" fill="var(--card)" stroke="${n.red?'var(--red)':'var(--line)'}" stroke-width="${n.red?1.8:1.2}" ${rv?'stroke-dasharray="4 3"':''}/>`;
+    o+=n.k?`<text class="nk" x="${n.x}" y="${n.y-5}" text-anchor="middle">${esc(n.k)}</text><text class="nn" x="${n.x}" y="${n.y+11}" text-anchor="middle">${esc(n.n)}</text>`:`<text class="nn" x="${n.x}" y="${n.y+4}" text-anchor="middle">${esc(n.n)}</text>`;
+  });
+  s.innerHTML=o+labs.join('');
+}
+const C=[80,252,424,596,768,940,1112],R={c:56,a:150,b:212,cc:304,d:372,e:472};
+draw('hero',{w:1200,h:520,
+  zones:[{x:0,y:0,w:1200,h:96,t:4,l:'Catalog · owner catalog'},{x:0,y:96,w:1200,h:154,t:9,l:'Kubernetes · owner k8s:prod-eu'},{x:0,y:250,w:1200,h:170,t:15,l:'Google Cloud · owner gcp:projects/acme-prod'},{x:0,y:420,w:1200,h:100,t:22,l:'Terraform · owner tf:infra-prod'}],
+  nodes:[
+    {id:'team',x:C[0],y:R.c,k:'Team',n:'commerce'},{id:'svc',x:C[1],y:R.c,k:'Service',n:'checkout',red:1},
+    {id:'dep',x:C[1],y:R.a,k:'Deployment',n:'checkout-api',red:1},{id:'rs',x:C[2],y:R.a,k:'ReplicaSet',n:'checkout-api-6d5f7c',red:1},
+    {id:'pod',x:C[3],y:R.a,k:'Pod',n:'…6d5f7c-abcde',red:1},{id:'node',x:C[4],y:R.a,k:'Node',n:'gke-prod-pool-a-1'},
+    {id:'ing',x:C[6],y:R.a,k:'Ingress',n:'checkout'},
+    {id:'ksa',x:C[2],y:R.b,k:'ServiceAccount',n:'checkout-api'},{id:'ctr',x:C[3],y:R.b,k:'Container',n:'cloud-sql-proxy',red:1},
+    {id:'topic',x:C[0],y:R.cc,k:'Pub/Sub topic',n:'orders'},{id:'gsa',x:C[1],y:R.cc,k:'Service account',n:'checkout@acme-prod'},
+    {id:'wi',x:C[2],y:R.cc,k:'WI principal',n:'…/checkout-api'},{id:'sql',x:C[3],y:R.cc,k:'Cloud SQL',n:'checkout-db',red:1},
+    {id:'gce',x:C[4],y:R.cc,k:'GCE instance',n:'gke-prod-pool-a-1'},{id:'dns',x:C[5],y:R.cc,k:'dns:',n:'checkout.acme.dev',rv:1},
+    {id:'ip',x:C[6],y:R.cc,k:'ip:',n:'34.120.50.10',rv:1},
+    {id:'rec',x:C[5],y:R.d,k:'DNS record',n:'checkout.acme.dev A'},{id:'fr',x:C[6],y:R.d,k:'Forwarding rule',n:'k8s2-fr-…checkout'},
+    {id:'tft',x:C[0],y:R.e,k:'Terraform',n:'pubsub_topic.orders'},{id:'tfd',x:C[3],y:R.e,k:'Terraform',n:'module.checkout_db'},
+    {id:'tfr',x:C[5],y:R.e,k:'Terraform',n:'record_set.checkout'}],
+  edges:[
+    {a:'team',b:'svc',l:'RESPONSIBLE_FOR',p:'b'},{a:'svc',b:'dep',l:'RUNS_AS',red:1},{a:'dep',b:'rs',l:'OWNS',red:1},{a:'rs',b:'pod',l:'OWNS',red:1},
+    {a:'pod',b:'node',l:'RUNS_ON'},{a:'pod',b:'ctr',l:'HAS_CONTAINER',red:1},{a:'pod',b:'ksa',l:'USES_SA',an:'middle',dx:-6,dy:8},
+    {a:'ctr',b:'sql',l:'CONNECTS_TO',red:1},{a:'ksa',b:'wi',l:'HAS_IDENTITY'},{a:'wi',b:'gsa',l:'CAN_IMPERSONATE',p:'b'},
+    {a:'gsa',b:'topic',l:'HAS_ROLE',p:'b'},{a:'node',b:'gce',l:'IS_INSTANCE (providerID)'},{a:'ing',b:'ip',l:'EXPOSED_VIA'},
+    {a:'rec',b:'dns',l:'DEFINES'},{a:'rec',b:'ip',l:'POINTS_TO'},{a:'fr',b:'ip',l:'HAS_IP'},
+    {a:'tft',b:'topic',l:'MANAGES'},{a:'tfd',b:'sql',l:'MANAGES'},{a:'tfr',b:'rec',l:'MANAGES'}]});
+draw('ctx',{w:1200,h:400,
+  zones:[{x:10,y:10,w:240,h:380,t:7,rx:6,l:'Sources',s:'read-only credentials'},{x:290,y:10,w:540,h:380,t:12,rx:6,l:'Strata'},{x:870,y:10,w:320,h:165,t:7,rx:6,l:'Consumers'},{x:870,y:195,w:320,h:195,t:16,rx:6,l:'Memgraph',s:'shared with the knowledge graph'}],
+  nodes:[{id:'cat',x:130,y:90,k:'catalog',n:'services.yaml'},{id:'gke',x:130,y:170,k:'GKE API',n:'per cluster'},{id:'cai',x:130,y:250,k:'CAI + Cloud DNS',n:'per project'},{id:'tf',x:130,y:330,k:'Terraform state',n:'per workspace'},
+    {id:'ing',x:390,y:210,k:'connectors',n:'ingest',w:130},{id:'db',x:560,y:210,k:'SQLite',n:'store of record',w:130},{id:'qe',x:735,y:120,k:'13 questions',n:'query engine',w:130},{id:'pj',x:735,y:300,k:'Cypher plan',n:'projector',w:130},
+    {id:'cli',x:960,y:80,n:'strata CLI',w:120,h:34},{id:'mcp',x:960,y:135,k:'stdio · HTTP+token',n:'MCP server',w:130},{id:'ag',x:1115,y:135,n:'agents',w:110,h:34},
+    {id:'svc',x:960,y:265,k:'service plane',n:':Service',w:120},{id:'inf',x:960,y:345,k:'Strata',n:':InfraNode',w:120,red:1},{id:'code',x:1115,y:305,k:'code plane',n:'nodes',w:110}],
+  edges:[{a:'cat',b:'ing'},{a:'gke',b:'ing',l:'list / export'},{a:'cai',b:'ing'},{a:'tf',b:'ing'},{a:'ing',b:'db',l:'reconcile'},{a:'db',b:'qe',l:'mode=ro'},{a:'db',b:'pj'},
+    {a:'qe',b:'cli'},{a:'qe',b:'mcp'},{a:'mcp',b:'ag'},{a:'pj',b:'inf',l:'MERGE',red:1},{a:'pj',b:'svc',l:'MATCH only',dash:1},{a:'inf',b:'svc',l:'edges',dx:-50,dy:-4}]});
+draw('pipe',{w:1200,h:250,
+  zones:[{x:330,y:12,w:860,h:100,t:12,rx:6,l:'for each owner, isolated'}],
+  nodes:[{id:'cfg',x:80,y:72,k:'strata.yaml',n:'load_config',w:130},{id:'job',x:240,y:72,k:'one per owner',n:'jobs',w:120},
+    {id:'src',x:420,y:72,k:'live API or fixture',n:'source',w:130},{id:'map',x:575,y:72,k:'pure',n:'mapper',w:120},{id:'red',x:730,y:72,k:'allowlist · scrub',n:'redact',w:130},
+    {id:'bat',x:885,y:72,k:'complete truth',n:'Batch',w:120},{id:'rec',x:1100,y:72,k:'one transaction',n:'reconcile',w:140,red:1},
+    {id:'fail',x:420,y:200,k:'last good data kept',n:'record_failure',w:150},{id:'der',x:1100,y:200,k:'owner derive',n:'derive',w:140},{id:'lnk',x:885,y:200,k:'owner link',n:'linker',w:120}],
+  edges:[{a:'cfg',b:'job'},{a:'job',b:'src'},{a:'src',b:'map',l:'objects'},{a:'map',b:'red',l:'facts'},{a:'red',b:'bat'},{a:'bat',b:'rec',l:'owner = k8s:prod-eu …'},
+    {a:'src',b:'fail',l:'exception',dash:1},{a:'rec',b:'der',l:'after all owners'},{a:'der',b:'lnk',l:'findings',p:'b'}]});
+const B=[90,262,434,606,778,950,1112];
+draw('blast',{w:1200,h:270,
+  nodes:[{id:'gce',x:B[0],y:135,k:'GCE instance',n:'gke-prod-pool-a-1',red:1},{id:'node',x:B[1],y:135,k:'Node',n:'gke-prod-pool-a-1'},
+    {id:'p1',x:B[2],y:70,k:'Pod',n:'…6d5f7c-abcde'},{id:'p2',x:B[2],y:200,k:'Pod',n:'…7f8c9d-klmno'},
+    {id:'r1',x:B[3],y:70,k:'ReplicaSet',n:'checkout-api-6d5f7c'},{id:'r2',x:B[3],y:200,k:'ReplicaSet',n:'payments-7f8c9d'},
+    {id:'d1',x:B[4],y:70,k:'Deployment',n:'checkout-api'},{id:'d2',x:B[4],y:200,k:'Deployment',n:'payments'},
+    {id:'s1',x:B[5],y:70,k:'Service',n:'checkout',red:1},{id:'s2',x:B[5],y:200,k:'Service',n:'payments',red:1},
+    {id:'t1',x:B[6],y:70,k:'Team',n:'commerce',w:110},{id:'t2',x:B[6],y:200,k:'Team',n:'payments-team',w:110}],
+  edges:[{a:'gce',b:'node',l:'IS_INSTANCE'},{a:'node',b:'p1',l:'RUNS_ON'},{a:'node',b:'p2',l:'RUNS_ON',dy:12},{a:'p1',b:'r1',l:'OWNS'},{a:'p2',b:'r2',l:'OWNS',p:'b'},
+    {a:'r1',b:'d1',l:'OWNS'},{a:'r2',b:'d2',l:'OWNS',p:'b'},{a:'d1',b:'s1',l:'RUNS_AS'},{a:'d2',b:'s2',l:'RUNS_AS',p:'b'},{a:'s1',b:'t1',l:'RESPONSIBLE_FOR'},{a:'s2',b:'t2',l:'RESPONSIBLE_FOR',p:'b'}]});
+draw('sec',{w:1200,h:260,
+  zones:[{x:10,y:10,w:1180,h:110,t:10,rx:6,l:'strata serve --transport http'},{x:10,y:140,w:1180,h:110,t:16,rx:6,l:'strata project'}],
+  nodes:[{id:'ag',x:90,y:75,n:'agent',w:100,h:34},{id:'l1',x:260,y:75,k:'default host',n:'127.0.0.1',w:140},{id:'l2',x:440,y:75,k:'else 401 · constant time',n:'bearer token',w:160},
+    {id:'l3',x:630,y:75,k:'else 403 / 421',n:'Host / Origin',w:150},{id:'l4',x:820,y:75,k:'256 KiB cap · _trust',n:'13 read-only tools',w:160},{id:'l5',x:1030,y:75,k:'opened mode=ro',n:'SQLite store',w:150},
+    {id:'pj',x:150,y:205,k:'store → plan',n:'projector',w:130},{id:'m1',x:390,y:205,k:'MERGE · strata_run=$run',n:':InfraNode',w:180,red:1},{id:'m2',x:640,y:205,k:'MATCH by name',n:':Service',w:150},
+    {id:'m3',x:930,y:205,k:'strata_run <> $run only',n:'delete stale :InfraNode',w:220}],
+  edges:[{a:'ag',b:'l1'},{a:'l1',b:'l2'},{a:'l2',b:'l3'},{a:'l3',b:'l4'},{a:'l4',b:'l5'},
+    {a:'pj',b:'m1',l:'write',red:1},{a:'m1',b:'m2',l:'edges onto',dash:1},{a:'m2',b:'m3'}]});
+
+const checks=[["1 ingest","all sources ingested","39 ms"],["2 reconcile","second ingest changes nothing","0 changes"],["2 reconcile","re-sync of changed cluster removes only what disappeared","k8s:prod-eu −1 node, −2 edges"],["2 reconcile","every other owner's nodes, props and edges are byte-identical","catalog, gcp:projects/acme-prod, tf:infra-prod"],["3 query","checkout footprint reaches its database, cache, topic and bucket","acme-checkout-receipts, checkout-cache, checkout-db, orders"],["3 query","node VM failure hits checkout and payments","teams commerce, payments-team"],["3 query","database failure hits only checkout",""],["3 query","who_owns 10.20.1.11","checkout, not shared"],["3 query","who_owns checkout.acme.dev","checkout, not shared"],["3 query","who_owns 34.120.50.10","checkout, not shared"],["3 query","service_access shows Workload Identity roles","roles/cloudsql.client, roles/pubsub.publisher, roles/storage.objectAdmin"],["3 query","service_access flags node SA with roles/editor",""],["3 query","unlinked resources found","2 workloads, 2 cloud resources, 2 link issues"],["3 query","cross-source findings reported","5 findings"],["3 query","explain: why checkout-db is in checkout's footprint","RUNS_AS → OWNS → OWNS → HAS_CONTAINER → CONNECTS_TO"],["4 project","every DELETE is anchored on :InfraNode","3 run-scoped cleanup statements"],["4 project","no unanchored wipe",""],["4 project","Services are matched, never created",""],["5 serve","13 read-only tools, no raw Cypher by default",""],["5 serve","stdio subprocess (how Claude Code launches it)",""],["5 serve","HTTP: no token → 401, foreign Origin → 403","401, 403"],["5 serve","HTTP with token: footprint(payments)",""],["6 audit","none of 12 planted secrets in store, plan or tool output",""]];
+document.querySelector('#checks tbody').innerHTML=checks.map(c=>`<tr><td class="step">${esc(c[0])}</td><td>${esc(c[1])}</td><td class="pass">✓ pass</td><td><code>${esc(c[2])}</code></td></tr>`).join('');
+
+const comp=[["model.py","Batch fact envelope for one owner","A batch is the owner's complete truth; a bare key is a reference, not an observation","test_store.py: envelope round-trip, schema match"],
+["urn.py","Natural keys; DNS, IP, image, repo, GCP normalising","Two sources describing one thing compute one key; cluster-local names are scoped","test_urn_redact.py: GCP keys rendezvous"],
+["redact.py","Allowlists, secret scrubbing, reference extraction","No secret value is stored; only references leave the parser","test_security.py: planted secrets"],
+["schema.py","Relationship catalogue with impact direction and hub flag","Unknown relationships are dropped and reported","test_store.py, test_queries.py: schema"],
+["store.py","SQLite record, owner-scoped reconcile, read-only mode","An owner never touches another owner's rows; reconcile is atomic","test_store.py: NS8, rollback; read-only store"],
+["connectors/kubernetes","Discovery, paging, mapping of every resource type","Secrets metadata-only; coverage gaps reported","test_connectors.py, test_live_sources.py (fake apiserver)"],
+["connectors/gcp","CAI resources and IAM, Cloud DNS","SAs keyed by email; denied IAM degrades coverage, never fails","test_connectors.py, test_live_sources.py (fake CAI, DNS)"],
+["connectors/terraform.py","State v4 resources, modules, MANAGES to CAI keys","Attributes allowlisted, sensitive values dropped, unknown versions rejected","test_connectors.py: terraform cases"],
+["connectors/catalog.py","Services, teams, aliases, repos, images","Alias conflicts reported","test_connectors.py: alias conflicts"],
+["pipeline.py","Config, one job per owner, derive, link","A failing source never blocks the rest","test_store.py: failing source isolated"],
+["derive.py","Cross-source rules and findings","Recomputed every run; idempotent","test_queries.py: broken WI, findings"],
+["linker.py","Service links with evidence and confidence","Top-level workloads only; ambiguity reported","test_connectors.py: linker cases"],
+["query.py","13 questions, budgets, footprint and impact rules","Never hangs; never walks through another service; _trust on every result","test_queries.py: NS1–NS7, two clusters"],
+["cypher_guard.py","Filter for optional raw Cypher","Read-only, single statement, forced LIMIT","test_security.py: guard cases"],
+["projector.py","Store to Memgraph","Never wipes; never creates Services unless asked; run-scoped cleanup","test_security.py: projection cases"],
+["mcp_server.py","MCP over stdio and HTTP","Read-only tools; token plus Host/Origin checks; size cap","test_mcp.py"],
+["cli.py","ingest, query, health, schema, serve, project","Query and serve open the store read-only","test_cli.py"]];
+document.querySelector('#comp tbody').innerHTML=comp.map(r=>`<tr><td><code>${esc(r[0])}</code></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('');
+
+const btn=document.getElementById('copy');
+btn.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('cmds').textContent);btn.textContent='Copied'}catch(e){btn.textContent='Select and copy'}setTimeout(()=>btn.textContent='Copy',1800)});
+}
+</script>
+</body>
+</html>
