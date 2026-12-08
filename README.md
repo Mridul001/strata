@@ -24,7 +24,9 @@ service catalog into one graph. It answers the questions on-call engineers and a
 
 Design in one paragraph: every source emits a **batch of facts it owns** (`k8s:prod-eu`, `gcp:projects/acme-prod`,
 `tf:infra-prod`, ...). The store reconciles each owner independently, so re-syncing one cluster never touches another
-source and ingest order never matters. Entities use **natural keys** (`gcp:iam/sa/<email>`, `ip:<addr>`, `dns:<fqdn>`,
+source and ingest order never matters. One store belongs to one config: on a full run, a source the config no longer
+lists is removed, so two different configs pointed at the same store would remove each other's sources (use `--only`
+for partial runs, or one store per config). Entities use **natural keys** (`gcp:iam/sa/<email>`, `ip:<addr>`, `dns:<fqdn>`,
 `gcp:sqladmin.googleapis.com/projects/p/instances/db`, ...), so systems join through shared **rendezvous nodes** with no
 pairwise glue code. A GKE node's `providerID` is the CAI instance; a cloud-sql-proxy argument is the Cloud SQL instance;
 a Workload Identity binding is the KSA's identity. A linker attaches workloads and cloud resources to canonical

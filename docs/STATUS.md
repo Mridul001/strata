@@ -3,6 +3,17 @@
 What exists, what is verified, and against what. "Verified" here means an automated test in
 `tests/` passes (the full suite runs in seconds with zero network).
 
+## Behaviour changes for existing manual-mode configs (auto-mode release)
+
+1. **A source removed from the config is removed from the store** on the next full run. Before, its facts stayed
+   forever. `--only` runs never remove anything. Two configs sharing one store would now remove each other's
+   sources: use one store per config.
+2. **The config is validated.** Unknown or misspelt keys, leftover `CHANGE_ME` placeholders and badly formed scopes or
+   cluster labels stop the run with a list of problems. Before, they were silently ignored. Inside the `--every`
+   loop, a bad edit is logged and the loop keeps the last good data.
+3. **A missing input file fails its source and keeps its last good facts.** Before, it was read as "no objects"
+   and wiped the source.
+
 ## Verified against the synthetic estate (fixtures)
 
 The estate (`tests/fixtures/estate/`) is one GKE cluster (`prod-eu`), one GCP project

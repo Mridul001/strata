@@ -61,10 +61,11 @@ def estate_copy(tmp_path):
     return dst
 
 
-@pytest.fixture(autouse=True)
-def _no_network(monkeypatch):
+@pytest.fixture(scope="session", autouse=True)
+def _no_network():
     """Every test is offline: any attempt to reach a non-loopback address fails the test loudly
-    (fake servers on 127.0.0.1 are fine). Guards against a code path quietly calling a real cloud API."""
+    (fake servers on 127.0.0.1 are fine). Guards against a code path quietly calling a real cloud API.
+    Session-scoped and autouse, so it is in place before the session and module fixtures that ingest."""
     import socket
 
     def local(host) -> bool:
@@ -82,5 +83,7 @@ def _no_network(monkeypatch):
             raise OSError(f"test tried to resolve {host!r}")
         return real_gai(host, *a, **kw)
 
-    monkeypatch.setattr(socket.socket, "connect", connect)
-    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(socket.socket, "connect", connect)
+        mp.setattr(socket, "getaddrinfo", getaddrinfo)
+        yield

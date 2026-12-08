@@ -25,6 +25,10 @@ def load_catalog(path: str) -> dict[str, Any]:
         if isinstance(doc, dict):
             teams += doc.get("teams") or []
             services += doc.get("services") or []
+    left = sorted({str(x.get("name")) for x in teams + services
+                   if isinstance(x, dict) and "CHANGE_ME" in str(x.get("name") or "")})
+    if left:  # an unfilled template must fail the source, not create a service called change_me_service
+        raise ValueError(f"catalog {path}: replace the placeholder name(s) {', '.join(left)}")
     return {"teams": teams, "services": services}
 
 

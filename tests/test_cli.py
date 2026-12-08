@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from strata.cli import main
 
 from conftest import ESTATE
@@ -59,3 +61,29 @@ def test_cli_ingest_every_runs_real_pipeline(tmp_path, capsys):
     assert main(["ingest", "-c", str(ESTATE / "strata.yaml"), "--store", str(db), "--every", "30s", "--max-runs", "1"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] and out["sources"]["k8s:prod-eu"] == "ok"
+
+
+def test_ingest_loop_survives_a_broken_config_edit(tmp_path, monkeypatch, capsys, caplog):
+    """A typo pushed into the ConfigMap must not crash-loop the ingest container."""
+    import shutil
+
+    from strata import cli
+    estate = tmp_path / "estate"
+    shutil.copytree(ESTATE, estate)
+    cfg = estate / "strata.yaml"
+    good = cfg.read_text()
+    edits = iter([good + "\nkubernetis: []\n", good])  # broken before run 2, fixed before run 3
+    real = cli.run_ingest_loop
+    monkeypatch.setattr(cli, "run_ingest_loop",
+                        lambda once, every, **kw: real(once, every, sleep=lambda _s: cfg.write_text(next(edits)), **kw))
+    code = cli.main(["ingest", "-c", str(cfg), "--store", str(tmp_path / "l.db"), "--every", "30s", "--max-runs", "3"])
+    assert code == 0  # the last run succeeded
+    assert capsys.readouterr().out.count('"at"') == 2  # runs 1 and 3 reported; run 2 was refused
+    assert any("unknown key 'kubernetis'" in r.getMessage() for r in caplog.records)
+
+
+def test_first_load_still_fails_fast(tmp_path):
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("kubernetis: []\n")
+    with pytest.raises(SystemExit):
+        main(["ingest", "-c", str(bad), "--every", "30s", "--max-runs", "1"])

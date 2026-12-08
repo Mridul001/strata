@@ -32,7 +32,7 @@ data:
   # AUTO MODE, the alternative to strata.yaml above: give only the project, and Strata finds the clusters,
   # DNS zones and (without a catalog) the services itself. To use it:
   #   1. in deployment.yaml, change /config/strata.yaml to /config/strata-auto.yaml (two places);
-  #   2. grant the extra GKE read role from docs/RUNBOOK.md section 4 (gcp-setup.sh prints the command).
+  #   2. grant the extra GKE read role: run gcp-setup.sh with AUTO_MODE=true (docs/RUNBOOK.md section 4).
   strata-auto.yaml: |
     mode: auto
     store: /data/strata.db
@@ -40,7 +40,10 @@ data:
 
     discovery:
       scopes: [projects/CHANGE_ME_PROJECT_ID]   # or folders/<id> to cover every project in a folder
-      endpoint: public          # 'private' if the control plane has no public address (this pod is inside the VPC)
+      # this pod runs inside the VPC, so the private control-plane address is the one most likely to be reachable
+      # (public addresses are often limited to authorised networks). If health shows a `cluster-unreachable`
+      # finding because the cluster has no private address, use `public`.
+      endpoint: private
       kube:
         exclude_resources: [events, leases]
 

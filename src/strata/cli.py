@@ -56,9 +56,17 @@ def run_ingest_loop(run_once, every: float, *, max_runs: int | None = None, slee
     return code
 
 
-def _config(a) -> dict:
-    """-c FILE (manual or auto, as the file says) or --scope ... (auto mode, no file at all)."""
+def _config(a, *, in_loop: bool = False) -> dict:
+    """-c FILE (manual or auto, as the file says) or --scope ... (auto mode, no file at all).
+
+    The first load fails fast (exit). Inside the --every loop a bad edit raises an ordinary error instead, so the
+    loop logs it, keeps serving the last good data and retries next interval rather than crash-looping the pod."""
     from .config import ConfigError, auto_config, load_config
+    if in_loop:
+        try:
+            return _config(a)
+        except SystemExit as exc:
+            raise RuntimeError(str(exc)) from None
     try:
         if getattr(a, "scope", None):
             if a.config:
@@ -80,7 +88,7 @@ def cmd_ingest(a) -> int:
     def once() -> int:
         store = Store(path)
         try:
-            rep = run_pipeline(_config(a) if a.every else cfg, store, only=a.only)
+            rep = run_pipeline(_config(a, in_loop=True) if a.every else cfg, store, only=a.only)
             store.db.execute("PRAGMA wal_checkpoint(PASSIVE)")
         finally:
             store.close()

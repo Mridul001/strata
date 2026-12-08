@@ -171,6 +171,15 @@ def test_scopes_by_project_number_are_accepted():
     validate_config({"mode": "auto", "discovery": {"scopes": ["projects/123456789012"]}})
 
 
+def test_unfilled_catalog_template_fails_the_catalog_source(estate_copy, tmp_path):
+    (estate_copy / "catalog.yaml").write_text("services:\n  - name: CHANGE_ME_SERVICE\n")
+    st, rep = _ingest(load_config(str(estate_copy / "strata.yaml")), tmp_path / "c.db")
+    res = {s.owner: s for s in rep.sources}
+    assert not res["catalog"].ok and "CHANGE_ME_SERVICE" in res["catalog"].error
+    assert not st.get_node("service:change_me_service")
+    st.close()
+
+
 def test_auto_config_needs_no_file():
     cfg = auto_config([SCOPE, "folders/123"], services="off")
     assert cfg["mode"] == "auto" and cfg["discovery"]["scopes"] == [SCOPE, "folders/123"]
