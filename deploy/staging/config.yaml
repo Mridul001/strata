@@ -1,0 +1,41 @@
+# What Strata reads. Fill in the CHANGE_ME values; docs/RUNBOOK.md explains each one and the
+# command that finds it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: strata-config
+data:
+  strata.yaml: |
+    store: /data/strata.db
+    catalog: services.yaml
+
+    kubernetes:
+      - cluster: CHANGE_ME_CLUSTER_LABEL          # any short name you choose, e.g. staging-eu
+        gke: {project: CHANGE_ME_PROJECT_ID, location: CHANGE_ME_LOCATION, name: CHANGE_ME_CLUSTER_NAME}
+        live:
+          in_cluster: true                        # read the cluster this pod runs in
+          exclude_resources: [events, leases]
+
+    gcp:
+      - scope: projects/CHANGE_ME_PROJECT_ID
+        live:
+          dns_projects: [CHANGE_ME_PROJECT_ID]
+
+    # terraform: left out in staging (state files contain secrets; add once security agrees)
+
+    linker:
+      strict_label_keys: ["service"]              # labels whose value is exactly a service name
+      heuristic_label_keys: ["app.kubernetes.io/name", "app"]
+      annotation_keys: []
+      gcp_label_keys: ["service", "app"]
+
+  services.yaml: |
+    # Export of your service registry. One entry per service; teams are optional.
+    teams:
+      - name: CHANGE_ME_TEAM
+    services:
+      - name: CHANGE_ME_SERVICE
+        team: CHANGE_ME_TEAM
+        aliases: []
+        images: []          # e.g. europe-docker.pkg.dev/my-project/apps/checkout-api (no tag)
+        repos: []

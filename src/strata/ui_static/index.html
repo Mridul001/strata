@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strata graph explorer</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <b class="brand">Strata</b>
+  <span id="stats" class="muted">loading…</span>
+  <form id="searchForm" class="search" autocomplete="off">
+    <input id="search" type="search" placeholder="Find a node: name, IP, hostname, key" aria-label="Find a node">
+    <div id="results" class="results" hidden></div>
+  </form>
+  <button id="btnWhole" type="button">Whole graph</button>
+  <button id="btnFit" type="button">Fit</button>
+  <label class="chk"><input id="hubs" type="checkbox"> Hub edges</label>
+</header>
+<main>
+  <aside id="left">
+    <section>
+      <h2>Ask a question</h2>
+      <form id="askForm">
+        <select id="tool" aria-label="Question">
+          <option value="service_footprint">What does this service run on and use?</option>
+          <option value="blast_radius">What breaks if this fails?</option>
+          <option value="who_owns">Who owns this IP, hostname or resource?</option>
+          <option value="service_access">What can this service access?</option>
+          <option value="explain_membership">Why is X part of this service?</option>
+          <option value="find_path">How are these two connected?</option>
+          <option value="neighbors">What is directly connected to this?</option>
+          <option value="unlinked_resources">What does no service own?</option>
+          <option value="findings">What risks were found?</option>
+        </select>
+        <div id="argFields"></div>
+        <button type="submit" class="primary">Show answer</button>
+      </form>
+      <div id="answer" class="answer" hidden></div>
+    </section>
+    <section>
+      <h2>Filter</h2>
+      <label>Source <select id="owner"><option value="">all sources</option></select></label>
+      <div id="legend" class="legend"></div>
+    </section>
+    <section>
+      <h2>What the edges mean</h2>
+      <input id="relFilter" type="search" placeholder="Filter edge types" aria-label="Filter edge types">
+      <div id="rels" class="rels"></div>
+    </section>
+  </aside>
+  <div id="stage">
+    <canvas id="canvas" aria-label="Knowledge graph drawing"></canvas>
+    <div id="hint" class="hint"></div>
+    <div id="tip" class="tip" hidden></div>
+  </div>
+  <aside id="right">
+    <div id="details"><p class="muted">Click a node or an edge to see its details. Double-click a node to expand its neighbours.</p></div>
+  </aside>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import sys
+import time
 
 from .query import QueryEngine
 from .store import Store
@@ -24,13 +25,67 @@ def _print(obj) -> None:
     print(json.dumps(obj, indent=2, sort_keys=False, default=str))
 
 
+def parse_interval(text: str) -> float:
+    """'900', '90s', '15m', '1h' -> seconds (minimum 30 s, so a typo cannot hammer the sources)."""
+    t = text.strip().lower()
+    mult = {"s": 1, "m": 60, "h": 3600}.get(t[-1:], None)
+    value = float(t[:-1] if mult else t) * (mult or 1)
+    if value < 30:
+        raise SystemExit(f"--every {text}: the minimum interval is 30s")
+    return value
+
+
+def run_ingest_loop(run_once, every: float, *, max_runs: int | None = None, sleep=None, stop=None) -> int:
+    """Run `run_once()` every `every` seconds until stopped. A failing run is logged and retried next
+    interval; the loop itself never dies on a source error. Returns the last run's exit code."""
+    import threading
+    stop = stop or threading.Event()
+    sleep = sleep or stop.wait
+    code, runs = 0, 0
+    while not stop.is_set():
+        started = time.monotonic()
+        try:
+            code = run_once()
+        except Exception as exc:  # e.g. config unreadable or store locked: keep serving the last good data
+            logging.getLogger("strata.cli").error("ingest run failed: %s: %s", type(exc).__name__, exc)
+            code = 2
+        runs += 1
+        if max_runs is not None and runs >= max_runs:
+            break
+        sleep(max(0.0, every - (time.monotonic() - started)))
+    return code
+
+
 def cmd_ingest(a) -> int:
     from .pipeline import load_config, run_pipeline
     cfg = load_config(a.config)
-    store = Store(a.store or cfg.get("store") and os.path.join(cfg["_base"], cfg["store"]) or "strata.db")
-    rep = run_pipeline(cfg, store, only=a.only)
-    _print(rep.as_dict())
-    return 0 if rep.ok else 2
+    path = a.store or cfg.get("store") and os.path.join(cfg["_base"], cfg["store"]) or "strata.db"
+
+    def once() -> int:
+        store = Store(path)
+        try:
+            rep = run_pipeline(load_config(a.config) if a.every else cfg, store, only=a.only)
+            store.db.execute("PRAGMA wal_checkpoint(PASSIVE)")
+        finally:
+            store.close()
+        _print(rep.as_dict() if not a.every else {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), **_summary(rep)})
+        return 0 if rep.ok else 2
+
+    if not a.every:
+        return once()
+    import signal
+    import threading
+    stop = threading.Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            signal.signal(sig, lambda *_: stop.set())
+        except (ValueError, OSError):  # not in the main thread / unsupported on this platform
+            pass
+    return run_ingest_loop(once, parse_interval(a.every), max_runs=a.max_runs, stop=stop)
+
+
+def _summary(rep) -> dict:
+    return {"ok": rep.ok, "sources": {s.owner: ("ok" if s.ok else s.error) for s in rep.sources}}
 
 
 def _engine(a) -> QueryEngine:
@@ -64,6 +119,12 @@ def cmd_serve(a) -> int:
     return 0
 
 
+def cmd_ui(a) -> int:
+    from .ui import serve_ui
+    serve_ui(_engine(a), host=a.host, port=a.port, extra_allowed_hosts=a.allowed_host)
+    return 0
+
+
 def cmd_project(a) -> int:
     from .projector import BoltSink, JsonlSink, ProjectorOptions, project
     eng = _engine(a)
@@ -90,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("-c", "--config", required=True)
     s.add_argument("--store")
     s.add_argument("--only", nargs="*", help="owners (prefixes) to ingest, e.g. k8s:prod-eu gcp:")
+    s.add_argument("--every", help="keep running: re-ingest on this interval, e.g. 15m (minimum 30s)")
+    s.add_argument("--max-runs", type=int, help=argparse.SUPPRESS)  # for tests
     s.set_defaults(fn=cmd_ingest)
 
     s = sub.add_parser("query", help="run a typed query, e.g. `strata query service_footprint checkout`")
@@ -113,6 +176,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--allowed-host", action="append", default=[])
     s.add_argument("--allowed-origin", action="append", default=[])
     s.set_defaults(fn=cmd_serve)
+
+    s = sub.add_parser("ui", help="graph explorer in your browser (loopback only)")
+    s.add_argument("--store", default="strata.db")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8080)
+    s.add_argument("--allowed-host", action="append", default=[], help="extra Host header to accept, e.g. localhost:9000")
+    s.set_defaults(fn=cmd_ui)
 
     s = sub.add_parser("project", help="project the store into Memgraph (the knowledge graph's infra plane)")
     s.add_argument("--store", default="strata.db")

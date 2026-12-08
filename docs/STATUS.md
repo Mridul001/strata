@@ -1,7 +1,7 @@
 # Strata v0.1: delivery status
 
 What exists, what is verified, and against what. "Verified" here means an automated test in
-`tests/` passes (114 tests, ~6 s, zero network).
+`tests/` passes (the full suite runs in seconds with zero network).
 
 ## Verified against the synthetic estate (fixtures)
 
@@ -26,7 +26,8 @@ Service names and ClusterIPs.
 | Cypher guard: 7 read queries accepted, 23 write/admin/procedure/injection forms rejected (incl. backtick-quoted function names) | verified |
 | Projector: no unscoped deletes, run-scoped cleanup, Service nodes matched not created, identifier injection rejected | verified at statement level |
 | MCP: in-process tools; streamable HTTP with bearer auth (401), DNS-rebinding protection (403 Origin / 421 Host), no CORS; stdio subprocess | verified (`test_mcp.py`) |
-| CLI: ingest → query → health → project (dry-run JSONL) | verified (`test_cli.py`) |
+| CLI: ingest → query → health → project (dry-run JSONL); `ingest --every` loop survives a failed run and stops on signal | verified (`test_cli.py`) |
+| Graph explorer (`strata ui`): whole graph with hub edges hidden, category overview above 1500 nodes, owner filter, node/edge details, neighbours, question → subgraph with the explaining path; loopback only, Host 421 / Origin 403 / non-GET 405, strict CSP, no `innerHTML`/`eval`/inline script in the static files, no planted secret in any response | verified (`test_ui.py`); clicked through by hand in a browser on the fixture estate |
 | End-to-end local run (`scripts/local_demo.py`): ingest, idempotent re-run, re-sync of a changed cluster leaves every other owner byte-identical, 13 queries, dry-run projection, MCP over in-process/stdio/HTTP, secrets audit | 23/23 checks pass, ~2.5 s |
 
 ## Verified only against local fakes
@@ -51,7 +52,10 @@ Service names and ClusterIPs.
 3. **A real Memgraph.** The projector's Cypher is generated and tested as text; it has not been
    executed against Memgraph (no Docker on the build machine). Check: index DDL, `MERGE` on
    relationship property `{owner: ...}`, and cleanup performance on a large graph.
-4. **Scale.** The PRD targets (5 × 20k K8s objects, 100k assets, query p95 < 300 ms) are not load-tested.
+4. **The container image and staging manifests** (`Dockerfile`, `deploy/staging/`) parse-check but have not been
+   built or applied (no Docker or kubectl on the build machine). Expect small fixes on the first deploy; see
+   [RUNBOOK.md](RUNBOOK.md) section 6.
+5. **Scale.** The PRD targets (5 × 20k K8s objects, 100k assets, query p95 < 300 ms) are not load-tested.
 
 ## Known limitations (v0.1)
 

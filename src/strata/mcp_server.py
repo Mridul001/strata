@@ -44,6 +44,16 @@ def _cap(result: dict[str, Any]) -> dict[str, Any]:
             "_trust": TRUST_NOTICE}
 
 
+def _view(result: dict[str, Any], tool: str, *args: str) -> dict[str, Any]:
+    """Add a link that opens this answer in the graph explorer, when STRATA_UI_URL is set
+    (e.g. http://127.0.0.1:8080 for a local `strata ui`, or the port-forwarded address)."""
+    base = os.environ.get("STRATA_UI_URL")
+    if base and isinstance(result, dict) and "error" not in result:
+        from urllib.parse import urlencode
+        result["_view"] = base.rstrip("/") + "/#" + urlencode([("q", tool)] + [("arg", a) for a in args])
+    return result
+
+
 def build_server(engine: QueryEngine, *, graph_executor: Callable[[str], list[dict[str, Any]]] | None = None) -> MCPServer:
     server = MCPServer(name="strata", instructions=INSTRUCTIONS)
 
@@ -60,37 +70,37 @@ def build_server(engine: QueryEngine, *, graph_executor: Callable[[str], list[di
     @server.tool(annotations=RO)
     def neighbors(ref: str, direction: str = "both", rels: list[str] | None = None, limit: int = 100) -> dict[str, Any]:
         """Direct relationships of an entity. direction: out|in|both. rels: optional relationship filter."""
-        return _cap(engine.neighbors(ref, direction, rels, limit))
+        return _cap(_view(engine.neighbors(ref, direction, rels, limit), "neighbors", ref))
 
     @server.tool(annotations=RO)
     def find_path(source: str, target: str, max_depth: int = 8) -> dict[str, Any]:
         """Shortest explainable path between two entities (structural hub edges such as IN_NAMESPACE are skipped)."""
-        return _cap(engine.find_path(source, target, max_depth))
+        return _cap(_view(engine.find_path(source, target, max_depth), "find_path", source, target))
 
     @server.tool(annotations=RO)
     def service_footprint(service: str, max_depth: int = 10) -> dict[str, Any]:
         """Everything a canonical service runs on, uses, reads and is exposed through, grouped by category."""
-        return _cap(engine.service_footprint(service, max_depth))
+        return _cap(_view(engine.service_footprint(service, max_depth), "service_footprint", service))
 
     @server.tool(annotations=RO)
     def explain_membership(service: str, target: str) -> dict[str, Any]:
         """Why an entity belongs to a service's footprint: the relationship path from the service."""
-        return _cap(engine.explain(service, target))
+        return _cap(_view(engine.explain(service, target), "explain_membership", service, target))
 
     @server.tool(annotations=RO)
     def blast_radius(ref: str, max_depth: int = 12) -> dict[str, Any]:
         """What may degrade if this entity fails (node, VM, database, topic, ...): impacted services, teams and paths."""
-        return _cap(engine.blast_radius(ref, max_depth))
+        return _cap(_view(engine.blast_radius(ref, max_depth), "blast_radius", ref))
 
     @server.tool(annotations=RO)
     def who_owns(ref: str) -> dict[str, Any]:
         """Which canonical service(s) and team(s) own an entity, IP or hostname, with the evidence path."""
-        return _cap(engine.who_owns(ref))
+        return _cap(_view(engine.who_owns(ref), "who_owns", ref))
 
     @server.tool(annotations=RO)
     def service_access(service: str) -> dict[str, Any]:
         """Effective cloud and cluster permissions of a service: Workload Identity, impersonable GSAs, IAM roles, RBAC."""
-        return _cap(engine.service_access(service))
+        return _cap(_view(engine.service_access(service), "service_access", service))
 
     @server.tool(annotations=RO)
     def unlinked_resources(limit: int = 200) -> dict[str, Any]:

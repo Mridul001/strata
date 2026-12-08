@@ -26,3 +26,6 @@ Thumbs.db
 *-key.json
 credentials.json
 kubeconfig*
+
+# Local tool settings
+.claude/

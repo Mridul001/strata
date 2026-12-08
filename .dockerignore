@@ -1,0 +1,20 @@
+# Keep local data, environments and secrets out of the image
+.git
+.venv
+.demo
+**/__pycache__
+**/*.egg-info
+.pytest_cache
+*.db
+*.db-wal
+*.db-shm
+*.jsonl
+.env
+*.pem
+*-key.json
+credentials.json
+kubeconfig*
+tests
+docs
+scripts
+deploy

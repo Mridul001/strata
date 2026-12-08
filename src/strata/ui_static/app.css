@@ -1,0 +1,55 @@
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e9eef1);--mute:light-dark(#5b6670,#9fb0ba);--line:light-dark(#d5dde2,#2c3d47);--panel:light-dark(#f3f6f8,#15222a);--red:light-dark(#e3120b,#ff5a4f);--slate:light-dark(#2e6f8e,#7fb8d4);--card:light-dark(#fff,#132028)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 Inter,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line)}
+.brand{background:var(--red);color:#fff;padding:3px 10px}
+.muted{color:var(--mute)}
+button,select,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:4px;min-height:34px;padding:4px 10px}
+button{cursor:pointer}
+button:hover{border-color:var(--ink)}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);width:100%;margin-top:8px}
+:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+.chk{display:flex;gap:6px;align-items:center}
+.chk input{min-height:auto}
+.search{position:relative;flex:1 1 260px;max-width:440px}
+.search input{width:100%}
+.results{position:absolute;z-index:5;top:38px;left:0;right:0;background:var(--card);border:1px solid var(--line);max-height:320px;overflow:auto}
+.results button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0}
+main{flex:1;display:grid;grid-template-columns:300px minmax(0,1fr) 340px;min-height:0}
+aside{overflow:auto;padding:12px 14px;background:var(--panel)}
+#left{border-right:1px solid var(--line)}
+#right{border-left:1px solid var(--line)}
+section{margin-bottom:18px}
+h2{font-size:15px;margin:0 0 8px}
+h3{font-size:14px;margin:14px 0 6px}
+label{display:block;margin:6px 0;color:var(--mute);font-size:13px}
+label select,label input,#askForm select{width:100%;margin-top:3px;color:var(--ink)}
+#stage{position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+canvas.drag{cursor:grabbing}
+.hint{position:absolute;left:12px;bottom:10px;color:var(--mute);font-size:12.5px;max-width:70%;pointer-events:none}
+.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);padding:4px 8px;font-size:12.5px;max-width:320px}
+.legend button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:3px 2px;min-height:28px;text-align:left}
+.legend button.off{opacity:.35}
+.dot{width:11px;height:11px;border-radius:50%;flex:none}
+.legend .n{margin-left:auto;color:var(--mute);font-variant-numeric:tabular-nums}
+.rels{max-height:340px;overflow:auto;margin-top:6px}
+.rel{padding:6px 0;border-bottom:1px solid var(--line)}
+.rel b{font-size:12.5px}
+.rel span{display:block;color:var(--mute);font-size:12.5px}
+.answer{margin-top:10px;background:var(--card);border:1px solid var(--line);padding:10px}
+.answer p{margin:0 0 6px}
+.answer ul{margin:0;padding-left:18px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);padding:8px;max-height:260px;overflow:auto}
+details summary{cursor:pointer;color:var(--mute);margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+td{border-bottom:1px solid var(--line);padding:4px 6px 4px 0;vertical-align:top;overflow-wrap:anywhere}
+td:first-child{color:var(--mute);width:38%}
+.kv code,.key{font:12px ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.pill{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:0 7px;font-size:12px;margin:2px 4px 2px 0}
+.edgeRow{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:5px 2px}
+.edgeRow small{display:block;color:var(--mute)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.err{color:var(--red)}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr);grid-template-rows:60vh auto auto}#stage{order:-1;min-height:60vh}#left,#right{border:0;border-top:1px solid var(--line)}}

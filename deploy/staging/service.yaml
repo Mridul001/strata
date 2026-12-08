@@ -1,0 +1,10 @@
+# In-cluster address for agents: http://strata.strata.svc.cluster.local:8765/mcp  (header: Authorization: Bearer <token>)
+# The UI is not exposed here on purpose; use kubectl port-forward.
+apiVersion: v1
+kind: Service
+metadata:
+  name: strata
+spec:
+  selector: {app: strata}
+  ports:
+    - {name: mcp, port: 8765, targetPort: mcp}

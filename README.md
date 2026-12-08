@@ -38,17 +38,30 @@ python -m venv .venv; .venv\Scripts\pip install -e ".[dev]"
 .venv\Scripts\strata query service_footprint checkout --store demo.db
 .venv\Scripts\strata query blast_radius gke-prod-pool-a-1 --store demo.db
 .venv\Scripts\strata query who_owns checkout.acme.dev --store demo.db
+.venv\Scripts\strata ui --store demo.db                         # graph explorer: http://127.0.0.1:8080
 .venv\Scripts\strata serve --store demo.db                      # MCP over stdio
-.venv\Scripts\python -m pytest -q                               # 114 tests, no network
+.venv\Scripts\python -m pytest -q                               # full suite, no network
 .venv\Scripts\python scripts\local_demo.py                      # end-to-end run, 23 checks
 ```
 
 How it works, with diagrams and a component map: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+**Running it for real (config reference, access list, staging on GKE, troubleshooting):
+[docs/RUNBOOK.md](docs/RUNBOOK.md).** Container image: [Dockerfile](Dockerfile). Staging manifests: [deploy/staging/](deploy/staging/).
+
+## Seeing the graph
+
+`strata ui` opens a graph explorer in your browser. Without a question it draws the whole graph (or an overview by
+category when it is too large). Ask a question and it draws only the part that answers it, with the explaining path in
+red. Click a node for its properties and edges, click an edge for what it means and which way failure travels, and
+double-click to expand neighbours. It listens on 127.0.0.1 only. With `STRATA_UI_URL` set, MCP answers carry a `_view`
+link that opens the same answer in the explorer.
+
 ## Real estate
 
-1. Grant read-only access: a K8s ClusterRole with `get`/`list` on all resources (Secrets are requested
-   metadata-only, so their data never leaves the API server); on GCP, `roles/cloudasset.viewer` and `roles/dns.reader`.
+1. Grant read-only access: a K8s ClusterRole with `get`/`list` on an explicit resource list that leaves out Secrets
+   ([deploy/staging/rbac.yaml](deploy/staging/rbac.yaml)); on GCP, `roles/cloudasset.viewer` and `roles/dns.reader`.
+   The full access list per environment is in [docs/RUNBOOK.md](docs/RUNBOOK.md) section 4.
 2. Export the knowledge graph's service registry as `services.yaml` (format: [tests/fixtures/estate/catalog.yaml](tests/fixtures/estate/catalog.yaml)).
 3. Adapt [examples/strata.yaml](examples/strata.yaml), then run `strata ingest -c strata.yaml` on a schedule.
 4. Attach to the knowledge graph: `strata project --uri bolt://memgraph:7687` (credentials from `STRATA_MEMGRAPH_USER` /

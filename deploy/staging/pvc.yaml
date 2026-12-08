@@ -1,0 +1,10 @@
+# Disk for the SQLite store. One pod uses it at a time (the Deployment uses strategy: Recreate).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: strata-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi

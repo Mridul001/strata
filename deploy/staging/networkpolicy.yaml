@@ -1,0 +1,17 @@
+# Only pods in namespaces labelled strata-client=true may call the MCP endpoint.
+# Label your agent's namespace:  kubectl label namespace <agent-namespace> strata-client=true
+# Egress stays open: Strata must reach the Kubernetes API and *.googleapis.com.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: strata-mcp-clients
+spec:
+  podSelector:
+    matchLabels: {app: strata}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {strata-client: "true"}
+      ports:
+        - {port: 8765, protocol: TCP}

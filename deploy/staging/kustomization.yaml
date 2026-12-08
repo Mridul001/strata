@@ -1,0 +1,17 @@
+# Strata on one GKE staging cluster.  Apply:  kubectl apply -k deploy/staging
+# Before applying, replace every CHANGE_ME value (see docs/RUNBOOK.md, section "Staging on GKE").
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: strata
+resources:
+  - namespace.yaml
+  - rbac.yaml
+  - config.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml
+images:
+  - name: strata
+    newName: CHANGE_ME_REGION-docker.pkg.dev/CHANGE_ME_PROJECT_ID/strata/strata   # where you pushed the image
+    newTag: "0.1.0"
