@@ -74,7 +74,7 @@ link that opens the same answer in the explorer.
 
 ## Security model (summary)
 
-- Read-only credentials everywhere. No secret values at rest: Secrets are listed metadata-only; env/ConfigMap/arg values
+- Read-only credentials everywhere. No secret values at rest: the shipped RBAC does not grant Secrets at all (if a role does, they are requested metadata-only); env/ConfigMap/arg values
   are parsed in memory for *references* only; Terraform attributes are allowlisted and `sensitive_attributes` dropped;
   every stored string is scrubbed. CI plants 12 secrets in the fixtures and asserts none reach the store, the projection or tool output.
 - The query plane opens the store read-only. MCP tools are typed and read-only; raw Cypher is off by default and guarded.

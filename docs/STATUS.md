@@ -41,7 +41,8 @@ Service names and ClusterIPs.
 ## Not run against real systems (do this in v0.2 before relying on it)
 
 1. **A real GKE cluster.** Run `strata ingest` with a `live:` kubernetes block using a read-only
-   ClusterRole (`get`/`list` on everything; Secrets are requested metadata-only).
+   ClusterRole: `get`/`list` on the explicit resource list in `deploy/staging/rbac.yaml`, which leaves out Secrets
+   (a role that may list Secrets can read their values; the connector records them as `forbidden` coverage).
 2. **Real Cloud Asset Inventory.** Assumptions to confirm against real exports:
    - Cloud SQL CAI names use `//cloudsql.googleapis.com/...` while the asset type is
      `sqladmin.googleapis.com/Instance`; both are canonicalised to `sqladmin` in keys.
